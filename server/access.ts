@@ -1,0 +1,96 @@
+import type { PluginHandlerContext } from "@getpaseo/plugin/server";
+import { realpathSync, statSync } from "node:fs";
+import { isAbsolute, parse, relative, sep } from "node:path";
+import { homedir } from "node:os";
+import { tools, type Project, type Route, type Tool } from "../shared/switchboard";
+import type { Peer, State } from "./device.js";
+
+export type Api = PluginHandlerContext["paseo"];
+export type Actor = { id: string; cwd: string; workspaceId?: string | null };
+export class Denied extends Error {}
+
+function contains(root: string, cwd: string): boolean {
+  const part = relative(root, cwd);
+  return part !== ".." && !part.startsWith(".." + sep) && !isAbsolute(part);
+}
+
+function directory(path: string): string {
+  if (isAbsolute(path)) {
+    try {
+      const real = realpathSync(path);
+      if (statSync(real).isDirectory()) return real;
+    } catch (error) {
+      console.error("Switchboard folder unavailable", error);
+    }
+  }
+  throw new Denied("Choose an existing absolute project folder.");
+}
+
+export function validateProject(others: Project[], input: Project): Project {
+  const roots = input.roots.map(directory);
+  const occupied = others.flatMap(p => p.roots);
+  for (const root of roots) {
+    if (root === parse(root).root || contains(root, homedir())) throw new Denied("Choose a narrower project folder.");
+    if (occupied.some(other => contains(root, other) || contains(other, root))) throw new Denied("Project folders cannot overlap.");
+    occupied.push(root);
+  }
+  const ids = new Set(others.flatMap(p => p.agents.map(a => a.agentId)));
+  const aliases = new Set<string>();
+  for (const agent of input.agents) {
+    if (ids.has(agent.agentId) || aliases.has(agent.address)) throw new Denied("Use unique aliases and agent IDs.");
+    aliases.add(agent.address);
+    ids.add(agent.agentId);
+  }
+  if (input.dispatch && others.some(p => p.dispatch === input.dispatch)) throw new Denied("Dispatch project already mapped.");
+  if (input.actions && !input.dispatch) throw new Denied("Enter the Dispatch project ID first.");
+  if (others.length >= 32 || ids.size + others.length + 1 > 256) throw new Denied("Too many endpoints.");
+  return { ...input, roots };
+}
+
+export async function authorizeActor(api: Api, projects: Project[], actor: Actor, project: Project): Promise<string> {
+  const grant = project.agents.find(a => a.agentId === actor.id);
+  if (project.mode === "off" || !grant) throw new Denied("Agent not granted access.");
+  const cwd = directory(actor.cwd);
+  const local = projects.find(p => p.roots.some(r => contains(r, cwd)));
+  if (local === project) return grant.address;
+  // Trust the daemon's checkout placement, never .git text, agent labels or user-supplied metadata.
+  if (!local && actor.workspaceId) {
+    const ws = await api.workspaces.ref(actor.workspaceId).refresh();
+    if (ws?.id === actor.workspaceId && ws.workspaceKind === "worktree" && !ws.archivingAt &&
+        ws.workspaceDirectory && project.roots.includes(directory(ws.projectRootPath)) &&
+        contains(directory(ws.workspaceDirectory), cwd)) return grant.address;
+  }
+  throw new Denied("Agent outside the project folders.");
+}
+
+export function allowedTools(project: Project): readonly Tool[] {
+  switch (project.mode) {
+    case "full": return tools;
+    case "read": return ["find", "status"];
+    case "custom": return project.tools;
+    case "off": return [];
+  }
+}
+
+export function includes(routes: Route[], peer: string, address: string): boolean {
+  return routes.some(route => route.peer === peer && route.address === address);
+}
+
+export function advertises(peer: Peer, project: string, address: string): boolean {
+  return Object.hasOwn(peer.projects, project) && (address === "owner" || (peer.kind === "host" &&
+    peer.endpoints.some(e => e.project === project && e.address === address)));
+}
+
+export function routeAllowed(state: State, p: Project, route: Route, inbound: boolean): boolean {
+  const peer = state.peers.find(other => other.id === route.peer);
+  return !!peer && peer.id !== state.self.id && p.mode !== "off" && Object.hasOwn(state.self.projects, p.project) &&
+    (inbound ? peer.projects[p.project] === "full" : p.mode !== "read" && state.self.projects[p.project] === "full") &&
+    includes(inbound ? p.inbound : p.outbound, peer.id, route.address) && advertises(peer, p.project, route.address);
+}
+
+export function dispatchState(projects: Project[], state: State): State {
+  return { ...state, peers: state.peers.filter(peer => peer.kind === "browser").map(peer => ({ ...peer,
+    projects: Object.fromEntries(Object.entries(peer.projects).filter(([slug]) => projects.some(p =>
+      p.project === slug && !!p.dispatch && routeAllowed(state, p, { peer: peer.id, address: "owner" }, false)))),
+  })) };
+}

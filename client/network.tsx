@@ -1,0 +1,92 @@
+import { useState } from "react";
+import { View } from "react-native";
+import type { Route } from "../shared/switchboard";
+import { Button, Card, Field, Ink, Presence, Row, Split, type Panel } from "./ui";
+
+export type Target = Route & { project: string };
+
+function Identifier({ id }: { id: string }) {
+  const [shown, show] = useState(false);
+  return <View style={{ alignItems: "flex-start", gap: 4 }}>
+    <Button label={shown ? "Hide device ID" : "Show device ID"} icon={shown ? "ChevronUp" : "ChevronDown"} quiet onPress={() => show(!shown)} />
+    {shown && <Ink muted selectable>{id}</Ink>}
+  </View>;
+}
+
+export function Pairing({ data, save, busy }: Panel) {
+  const [url, setUrl] = useState("");
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  return <View style={{ maxWidth: 540, width: "100%", alignSelf: "center" }}>
+    <Card title="Pair this host" icon="Network">
+      <Ink>Generate a one-time code in your hub console.</Ink>
+      {data.status === "Revoked" && <Ink danger>Host revoked. Local access and messages cleared.</Ink>}
+      <Field label="Hub URL" placeholder="https://hub.example.com" value={url} onChangeText={setUrl} keyboardType="url" />
+      <Field label="Pairing code" value={code} placeholder="1234-5678" secureTextEntry keyboardType="number-pad"
+        maxLength={9} onChangeText={value => setCode(value.replace(/\D/g, "").slice(0, 8))} />
+      <Field label="Host name" placeholder="studio-mac" maxLength={40} value={name} onChangeText={setName} />
+      <Ink muted>Use letters, numbers and hyphens.</Ink>
+      <Button label={busy ? "Pairing…" : "Pair host"} primary icon="Link" disabled={busy || !url.trim() || code.length !== 8 || !/^[a-zA-Z0-9-]+$/.test(name)}
+        onPress={() => { save({ action: "pair", url: url.trim(), code, name }); setCode(""); }} />
+    </Card>
+  </View>;
+}
+
+export function Connection({ data, save, busy }: Panel) {
+  const [confirm, setConfirm] = useState(false);
+  const device = data.device!;
+  return <Card title={data.self?.name ?? device.name} icon="Monitor">
+    <Ink selectable>{device.url}</Ink>
+    <Ink muted>Host fingerprint</Ink><Ink selectable>{device.fingerprint}</Ink>
+    {data.status === "Awaiting approval" && <Ink>Match this fingerprint in the hub console. Approve the host and grant a project.</Ink>}
+    <Identifier id={device.id} />
+    {confirm ? <>
+      <Ink danger>Clear local credentials, grants and conversations? Revoke this device at the hub too.</Ink>
+      <Row><Button label="Cancel" onPress={() => setConfirm(false)} />
+        <Button label="Clear this host" disabled={busy} danger onPress={() => save({ action: "disconnect" })} /></Row>
+    </> : <Row><Button label="Disconnect" danger onPress={() => setConfirm(true)} /></Row>}
+  </Card>;
+}
+
+export function Network({ data, project: filter, compose }: Panel & { project: string; compose: (target: Target) => void }) {
+  const peers = data.peers.filter(peer => !filter || Object.hasOwn(peer.projects, filter));
+  return <Split>
+    {!peers.length && <Card title="No shared devices" icon="Network"><Ink>Grant this host and another device the same project in the hub console.</Ink></Card>}
+    {peers.map(peer => <Card key={peer.id} title={peer.name} icon={peer.kind === "browser" ? "Smartphone" : "Monitor"}>
+      <Presence label={[peer.online ? "Online" : "Offline", peer.platform || peer.kind].join(" · ")} online={peer.online} />
+      {!!peer.description && <Ink>{peer.description}</Ink>}
+      {!!peer.tags.length && <Ink muted>{peer.tags.join(" · ")}</Ink>}
+      <Identifier id={peer.id} />
+      {Object.keys(peer.projects).filter(slug => !filter || slug === filter).map(project => {
+        const grant = data.projects.find(p => p.project === project && p.mode !== "off" && p.mode !== "read");
+        const aliases = new Set(["owner", ...peer.endpoints.filter(e => e.project === project).map(e => e.address)]);
+        return <View key={project} style={{ gap: 6 }}>
+          <Ink muted>{project} · {peer.projects[project]}</Ink>
+          <Row>{[...aliases].map(address => <Button key={address} label={address} icon="Send" disabled={data.paused ||
+            data.self?.projects[project] !== "full" || !grant?.outbound.some(r => r.peer === peer.id && r.address === address)}
+            onPress={() => compose({ project, peer: peer.id, address })} />)}</Row>
+        </View>;
+      })}
+    </Card>)}
+  </Split>;
+}
+
+export function Profile(panel: Panel) {
+  const { data, save, busy } = panel;
+  const [profile, setProfile] = useState(data.profile);
+  const [tags, setTags] = useState(profile.tags.join(", "));
+  return <Split>
+    <Card title="Host profile" icon="Contact">
+      <Ink muted>Devices with shared projects can see your description and tags.</Ink>
+      <Field label="Description" multiline maxLength={1024} value={profile.description} onChangeText={description => setProfile({ ...profile, description })} />
+      <Field label="Tags" placeholder="design, reviews" value={tags} onChangeText={setTags} />
+      <Field label="Private notes" multiline maxLength={4000} value={profile.notes} onChangeText={notes => setProfile({ ...profile, notes })} />
+      <Field label="Operating instructions" multiline maxLength={4000} value={profile.instructions} onChangeText={instructions => setProfile({ ...profile, instructions })} />
+      <Ink muted>Instructions go only to authorized local agents when their sessions open. Notes stay on this host.</Ink>
+      <Button label="Save profile" primary disabled={busy} onPress={() => save({ action: "profile", profile: {
+        ...profile, tags: tags.split(",").map(tag => tag.trim()).filter(Boolean),
+      } })} />
+    </Card>
+    <Connection {...panel} />
+  </Split>;
+}

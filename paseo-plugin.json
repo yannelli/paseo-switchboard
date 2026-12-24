@@ -1,0 +1,6 @@
+{
+  "id": "paseo-switchboard",
+  "name": "Switchboard",
+  "description": "Connect hosts, message agents and share project work.",
+  "requirements": { "paseo": ">=0.21.6" }
+}

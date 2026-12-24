@@ -1,0 +1,70 @@
+import { randomUUID } from "node:crypto";
+import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { z } from "zod";
+import { entry, profile, project } from "../shared/switchboard";
+import type { Credentials, Event } from "./device.js";
+
+const record = entry.extend({
+  agentId: z.string().nullable(), seq: z.number(), action: z.custom<Event>().optional(),
+});
+export type RecordEntry = z.infer<typeof record>;
+const database = z.object({
+  credentials: z.custom<Credentials>().nullable(), revision: z.number(), paused: z.boolean(),
+  profile, projects: z.array(project), entries: z.array(record), cursor: z.number(), acks: z.array(z.string()),
+  limits: z.array(z.object({ agentId: z.string(), at: z.number(), inbound: z.boolean(), thread: z.string() })),
+});
+type Data = z.infer<typeof database>;
+
+export function initial(revision = 0): Data {
+  return { credentials: null, revision, paused: false, projects: [], entries: [], cursor: 0, acks: [], limits: [],
+    profile: { description: "", tags: [], notes: "", instructions: "" } };
+}
+
+export class Store {
+  readonly dir: string;
+  private readonly path: string;
+  private data: Data;
+
+  constructor(home = process.env.PASEO_HOME || join(homedir(), ".paseo")) {
+    this.dir = join(home, "plugin-data", "paseo-switchboard");
+    mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+    const dir = lstatSync(this.dir);
+    if (!dir.isDirectory() || (process.getuid && (dir.uid !== process.getuid() || dir.mode & 0o077))) {
+      throw new Error("Switchboard needs a private data folder.");
+    }
+    this.path = join(this.dir, "host.json");
+    try {
+      const file = lstatSync(this.path);
+      if (!file.isFile() || (process.getuid && (file.uid !== process.getuid() || file.mode & 0o077))) {
+        throw new Error("Switchboard needs a private host file.");
+      }
+      this.data = database.parse(JSON.parse(readFileSync(this.path, "utf8")));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      this.data = initial();
+    }
+  }
+
+  get current(): Readonly<Data> { return this.data; }
+
+  update(change: Partial<Data>): void {
+    const data = { ...this.data, ...change };
+    const now = Date.now();
+    data.entries = data.entries.filter(e => e.expires > now).slice(-500);
+    data.limits = data.limits.filter(limit => limit.at > now - 3600000);
+    const temp = this.path + "." + randomUUID();
+    try {
+      writeFileSync(temp, JSON.stringify(data), { mode: 0o600, flag: "wx", flush: true });
+      renameSync(temp, this.path);
+      this.data = data;
+    } finally {
+      rmSync(temp, { force: true });
+    }
+  }
+
+  setStatus(id: string, status: RecordEntry["status"]): void {
+    this.update({ entries: this.data.entries.map(e => e.id === id ? { ...e, status, action: undefined } : e) });
+  }
+}
