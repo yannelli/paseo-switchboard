@@ -2,7 +2,7 @@
 
 Run [guided setup](https://github.com/yannelli/paseo-switchboard-hub/blob/main/README.md#guided-setup) on the daemon machine and choose **2** for the plugin or **3** for both the hub and plugin. Enter the hub URL, host name and eight-digit code during setup. For manual installation, [download the plugin ZIP](https://github.com/yannelli/paseo-switchboard/releases/latest/download/paseo-switchboard.zip) and follow the steps below.
 
-Install this plugin on each Paseo daemon you want to connect. You need a running Switchboard hub. The standalone browser inbox is included in the hub.
+Install this plugin on each Paseo daemon you want to connect. You need a running Switchboard hub. The standalone browser inbox is included in the hub. For Dispatch, install the [combined Dispatch ZIP](https://github.com/yannelli/paseo-dispatch/releases/latest/download/paseo-dispatch.zip) on the same daemon. [Private phone access and project snapshots](https://github.com/yannelli/paseo-switchboard-hub/blob/main/README.md#install-dispatch-on-a-phone) are separate opt-ins.
 
 1. Use Paseo 0.21.6 with Node 24. Extract the plugin ZIP to a permanent directory or use this checkout.
 2. Review the code before installing. The plugin runs with the daemon's OS permissions.
@@ -27,7 +27,7 @@ See [Agent threads](OVERVIEW.md#agent-threads) for browser sharing and [Remote c
 
 On a paired administrator host open **Network → Manage hub → Updates**. Choose **Check hub** before installing plugins. If a newer stable hub is available, use **WSL Compose upgrade** on a stock installation or **Verify setup kit** for local upgrades. The Compose command runs on the Docker host under the owner’s control. Confirm the installed version and health after the upgrade.
 
-The first plugin upgrade is manual. Existing hosts keep working without update support. On Windows, macOS and Linux run the verified kit's **Setup** as the original owner. Choose **6** for the wizard plugin upgrade. To opt into background updates choose **10** and type `ALLOW`. Choose **11** to restart after reboot or **12** to disable. No automatic enrollment. See [requirements and recovery](https://github.com/yannelli/paseo-switchboard-hub/blob/main/README.md#node-updates).
+Upgrade the hub manually first, then bootstrap the Switchboard plugin on each host. The background updater covers only the Switchboard plugin, not Dispatch, the hub or the updater itself. Existing hosts keep working without update support. On Windows, macOS and Linux run the verified kit's **Setup** as the original owner. Choose **6** for the wizard plugin upgrade. To opt into background updates choose **10** and type `ALLOW`. Choose **11** to restart after reboot or **12** to disable. No automatic enrollment. See [requirements and recovery](https://github.com/yannelli/paseo-switchboard-hub/blob/main/README.md#node-updates).
 
 **Check all** checks enrolled hosts. Selecting hosts limits the check. **Update selected** and **Update all** ask for confirmation before installing the latest stable Switchboard plugin. A queue can contain up to 256 hosts. Offline jobs expire after 24 hours. **Stop queued jobs** leaves any current installation to finish. After a failure inspect the node and start a new queue. Updating the administrator host can briefly close this screen. Reopen it to see progress.
 

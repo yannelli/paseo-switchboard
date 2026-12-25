@@ -20,4 +20,4 @@ irm https://raw.githubusercontent.com/yannelli/paseo-switchboard-hub/main/setup.
 curl -fsSL https://raw.githubusercontent.com/yannelli/paseo-switchboard-hub/main/install.sh | sh
 ```
 
-[Manual installation](../README.md) · [Pair a host](../OVERVIEW.md#pair-a-host) · [Grant access](../OVERVIEW.md#grant-access)
+[Manual installation](../README.md) · [Pair a host](../OVERVIEW.md#pair-a-host) · [Grant access](../OVERVIEW.md#grant-access) · [Upgrade the hub first](../README.md#node-updates)
