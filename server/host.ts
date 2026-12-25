@@ -11,6 +11,7 @@ import { manage, pairedClient, readHub } from "./management";
 import { discover, projectsFor, updatedRules } from "./projects";
 import { report } from "./log";
 import { transmit, type Caller, type Client, type Session } from "./messages";
+import { PhoneRelay } from "./phone";
 import { receive } from "./receive";
 import { initial, Store } from "./store";
 
@@ -18,6 +19,7 @@ export class Host {
   private api?: Api;
   private client?: Client;
   private state?: State;
+  private phone = new PhoneRelay();
   private timer?: ReturnType<typeof setInterval>;
   private unwatch?: () => void;
   private status = "Not paired";
@@ -39,11 +41,13 @@ export class Host {
       this.status = "Connecting";
       void this.refresh();
     }
+    this.phone.start(this.store, () => this.client);
     this.timer = setInterval(() => { void this.refresh(true); }, 15000);
   }
 
   stop(): void {
     this.stopped = true;
+    this.phone.stop();
     clearInterval(this.timer);
     this.unwatch?.();
     this.client = undefined;

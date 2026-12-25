@@ -12,6 +12,11 @@ export function fingerprint(key:string):Promise<string>
 export function connect(credentials:Credentials):{
  state(projects?:string[]):Promise<State>
  reportVersion(info:{version:string,boot:string,platform:"linux"|"darwin"|"win32"|"manual"}):Promise<void>
+ dispatch(input:{fingerprint:string,version?:string,board?:string,notify?:boolean}):Promise<{key?:string,version?:string,edit?:string}>
+ dispatchBox(peerKey:string,version:string):Promise<{
+  seal(kind:"board",value:unknown):Promise<string>
+  open(kind:"edit",value:string):Promise<unknown>
+ }>
  manage(command:unknown):Promise<unknown>
  publish(profile:Profile):Promise<void>
  send(input:Message):Promise<Event>
