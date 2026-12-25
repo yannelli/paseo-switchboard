@@ -25,10 +25,12 @@ See [Agent threads](OVERVIEW.md#agent-threads) for browser sharing and [Remote c
 
 ## Node updates
 
-On a paired administrator host open **Network → Manage hub → Updates**. Upgrade the hub and each plugin manually once with a verified setup kit. Old plugins keep working but cannot take jobs. The owner of each supported Linux wizard install must explicitly enroll and run the separate local updater. Manual folders, required plugins, other platforms and the hub itself stay on manual upgrades. See [enrollment and recovery](https://github.com/yannelli/paseo-switchboard-hub/blob/main/README.md#node-updates).
+On a paired administrator host open **Network → Manage hub → Updates**. Choose **Check hub** before installing plugins. If a newer stable hub is available, use **WSL Compose upgrade** on a stock installation or **Verify setup kit** for local upgrades. The Compose command runs on the Docker host under the owner’s control. Confirm the installed version and health after the upgrade.
+
+The first plugin upgrade is manual. Existing hosts keep working without update support. On Windows, macOS and Linux run the verified kit's **Setup** as the original owner. Choose **6** for the wizard plugin upgrade. To opt into background updates choose **10** and type `ALLOW`. Choose **11** to restart after reboot or **12** to disable. No automatic enrollment. See [requirements and recovery](https://github.com/yannelli/paseo-switchboard-hub/blob/main/README.md#node-updates).
 
 **Check all** checks enrolled hosts. Selecting hosts limits the check. **Update selected** and **Update all** ask for confirmation before installing the latest stable Switchboard plugin. A queue can contain up to 256 hosts. Offline jobs expire after 24 hours. **Stop queued jobs** leaves any current installation to finish. After a failure inspect the node and start a new queue. Updating the administrator host can briefly close this screen. Reopen it to see progress.
 
 ## Development
 
-Use `npm ci`, `npm run typecheck`, and `npm test`. The ZIP needs only the files listed by `npm pack --dry-run`. The daemon supplies the SDK and UI dependencies. Keep `server/device.js` identical to the hub's `web/device.js`.
+Use `npm ci`, `npm run typecheck`, and `npm test`. The ZIP needs only the files listed by `npm pack --dry-run`. The daemon supplies the SDK and UI dependencies. Keep `server/version.ts` in sync with the package version. Keep `server/device.js` identical to the hub's `web/device.js`.

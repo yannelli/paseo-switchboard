@@ -57,7 +57,7 @@ export function Hub({ panel, back }: { panel: Panel; back: () => void }) {
           <Button label="Retry" onPress={() => void query.refetch()} />
         </Row> : !data ? <Ink muted>Loading hub…</Ink> : <>
           {!!result?.message && !result.qr && !master && <Ink selectable>{result.message}</Ink>}
-          {updates ? <Updates hub={data} busy={busy} manage={manage} /> :
+          {updates ? <Updates host={host} hub={data} busy={busy} manage={manage} /> :
           audit ? data.Audit.map((line, i) => <Ink selectable key={i}>{line}</Ink>) :
             device ? <DeviceAccess key={device.ID + ":" + data.Revision} device={device} hub={data}
               self={host} busy={busy} manage={manage} /> : <>

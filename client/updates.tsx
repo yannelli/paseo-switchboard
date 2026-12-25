@@ -1,3 +1,7 @@
+import { useRpc } from "@getpaseo/plugin/client";
+import { useQuery } from "@tanstack/react-query";
+import { needsUpgrade, releaseRpc } from "../shared/hub-release";
+import { HubReleaseCard } from "./hub-release";
 import { useState } from "react";
 import { View } from "react-native";
 import type { Dashboard, Device } from "../shared/management";
@@ -16,6 +20,7 @@ const progress = new Map([
 const failure = new Map([
   ["expired", "Queue expired. Check the updater and retry."],
   ["timeout", "Update unconfirmed. Inspect the node before retrying."],
+  ["hub-first", "Verify the latest hub release and health before retrying."],
   ["metadata", "Stable release unavailable or older. Check GitHub and the updater log."],
   ["integrity", "Download or verification failed. Check the official ZIP and digest."],
   ["unmanaged", "Check the local wizard install and enabled plugin. Repair locally."],
@@ -27,34 +32,42 @@ const failure = new Map([
 function status(device: Device, node?: UpdateView): string {
   if (device.Status !== "active") return device.Status === "paused" ? "Paused" : "Approve this host first.";
   if (!node) return "No version reported. Upgrade the plugin manually and reconnect.";
-  if (node.Platform !== "linux") return "Manual only. Use the verified setup kit locally.";
-  if (!node.Enrolled) return "Not enrolled. Start the local updater after enrollment.";
+  if (!["linux", "darwin", "win32"].includes(node.Platform)) return "Manual only. Use the verified setup kit locally.";
+  if (!node.Enrolled) return "Not enrolled. Use setup option 10 on this host.";
   if (node.Phase === "queued") return "Queued until " + new Date(node.Expires).toLocaleString();
   if (node.Phase) return failure.get(node.Phase) ?? progress.get(node.Phase) ?? "Check the local updater.";
   return "Enrolled";
 }
 
-export function Updates({ hub, busy, manage }: { hub: Dashboard; busy: boolean; manage: Manage }) {
+export function Updates({ host, hub, busy, manage }: { host: string; hub: Dashboard; busy: boolean; manage: Manage }) {
   const { tone, compact } = useUI();
   const [selected, select] = useState<string[]>([]);
   const [review, confirm] = useState<string[]>();
   const nodes = hub.Updates;
-  if (!nodes) return <Ink>Hub v{hub.Version} has no update queue. Upgrade the hub manually first.</Ink>;
+  const check = useRpc(releaseRpc);
+  const query = useQuery({ queryKey: ["switchboard", "release", host, hub.Version],
+    queryFn: () => check({ host }), enabled: false, gcTime: 0, retry: false });
+  const ready = !query.isFetching && !query.isError && query.data?.installed === hub.Version &&
+    query.data.healthy && !needsUpgrade(query.data);
+  const active = Object.values(nodes ?? {}).some(n => running.has(n.Phase));
+  const card = <HubReleaseCard current={hub.Version} origin={hub.URL} result={query.data}
+    checking={query.isFetching} failed={query.isError} disabled={busy || hub.Locked}
+    active={active} check={() => void query.refetch()} />;
+  if (!nodes) return <>{card}<Ink>This hub has no plugin queue. Upgrade the hub first.</Ink></>;
   const hosts = hub.Devices.filter(d => d.Kind === "host" && d.Status !== "revoked");
   const all = hosts.filter(d => d.Status === "active" && nodes[d.ID]?.Enrolled).map(d => d.ID);
   const picked = all.filter(id => selected.includes(id));
   const target = picked.length ? picked : all;
-  const active = Object.values(nodes).some(n => running.has(n.Phase));
   const waiting = Object.values(nodes).some(n => n.Phase === "queued");
   const disabled = busy || hub.Locked || active;
   const schedule = (action: "update-check" | "update-install", ids: string[]) => {
-    if (disabled || !ids.length || !ids.every(id => all.includes(id))) return;
+    if (disabled || action === "update-install" && !ready || !ids.length || !ids.every(id => all.includes(id))) return;
     manage({ action, nodes: ids });
     confirm(undefined);
   };
 
   return <>
-    <Ink muted>Hub v{hub.Version} · Hub upgrades are manual.</Ink>
+    {card}
     <Split><Card title="Switchboard plugins">
       <Ink>One host at a time, starting with an online canary when available. Offline jobs expire after 24 hours. A failure stops the queue.</Ink>
       {hub.Locked ? <Ink danger>Unlock the hub first.</Ink> :
@@ -65,15 +78,15 @@ export function Updates({ hub, busy, manage }: { hub: Dashboard; busy: boolean; 
           <Ink>Install the latest official stable plugin on {hosts.filter(d => review.includes(d.ID)).map(d => d.Name).join(", ")}? Each plugin will reload.</Ink>
           <Row>
             <Button label="Cancel" onPress={() => confirm(undefined)} />
-            <Button primary label="Confirm update" disabled={disabled || !review.every(id => all.includes(id))}
+            <Button primary label="Confirm update" disabled={disabled || !ready || !review.every(id => all.includes(id))}
               onPress={() => schedule("update-install", review)} />
           </Row>
         </> : <Row>
           <Button label={picked.length ? "Check selected" : "Check all"} disabled={disabled || !target.length || target.length > 256}
             onPress={() => schedule("update-check", target)} />
-          <Button label="Update selected" disabled={disabled || !picked.length || picked.length > 256}
+          <Button label="Update selected" disabled={disabled || !ready || !picked.length || picked.length > 256}
             onPress={() => confirm(picked)} />
-          <Button label="Update all" disabled={disabled || !all.length || all.length > 256} onPress={() => confirm(all)} />
+          <Button label="Update all" disabled={disabled || !ready || !all.length || all.length > 256} onPress={() => confirm(all)} />
         </Row>}
       {all.length > 256 && <Ink muted>Select up to 256 hosts per queue.</Ink>}
       {hosts.map(d => {
@@ -97,10 +110,9 @@ export function Updates({ hub, busy, manage }: { hub: Dashboard; busy: boolean; 
       })}
     </Card></Split>
     <Split><Card title="First upgrade">
-      <Ink>Upgrade each plugin manually with the verified setup kit. Only user-owned Linux wizard installs support unattended updates.</Ink>
-      <Ink>Run these commands as the local owner. Leave the second process running.</Ink>
-      <Ink selectable>{"switchboard updates enroll\nswitchboard updates run"}</Ink>
-      <Ink muted selectable>Opt out locally: switchboard updates disable</Ink>
+      <Ink>Use the verified setup kit on each Windows, macOS or Linux wizard host. Choose 6 to upgrade the plugin locally.</Ink>
+      <Ink>For unattended updates choose 10 as the local owner and type ALLOW. The updater runs in the background. Choose 11 after a restart or 12 to disable.</Ink>
+      <Ink muted>Keep native security protections on. If enrollment fails, use the verified kit for local upgrades.</Ink>
     </Card></Split>
   </>;
 }

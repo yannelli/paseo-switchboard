@@ -11,7 +11,7 @@ export function pair(url:string,code:string,name:string,kind:Credentials["kind"]
 export function fingerprint(key:string):Promise<string>
 export function connect(credentials:Credentials):{
  state():Promise<State>
- reportVersion(info:{version:string,boot:string,platform:"linux"|"manual"}):Promise<void>
+ reportVersion(info:{version:string,boot:string,platform:"linux"|"darwin"|"win32"|"manual"}):Promise<void>
  manage(command:unknown):Promise<unknown>
  publish(profile:Profile):Promise<void>
  send(input:Message):Promise<Event>

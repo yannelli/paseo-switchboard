@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { version } from "../package.json";
+import { version } from "./version";
 import { platform } from "node:os";
 import { view, type Change, type Compose, type Remote, type Reply, type View } from "../shared/switchboard";
 import { Denied, routeAllowed, validateProject, type Api } from "./access";
 import { connect, fingerprint, pair, type Profile, type State } from "./device.js";
 import type { Request } from "../shared/management";
+import { checkRelease } from "./hub-release";
 import { manage, pairedClient, readHub } from "./management";
 import { discover, projectsFor } from "./projects";
 import { report } from "./log";
@@ -81,6 +82,12 @@ export class Host {
     this.status = status;
   }
 
+  release(id: string) {
+    const { credentials } = this.store.current;
+    const client = pairedClient(this.client, credentials?.id, id);
+    return checkRelease(client, credentials!.url);
+  }
+
   hub(id: string) {
     return readHub(pairedClient(this.client, this.store.current.credentials?.id, id));
   }
@@ -148,8 +155,9 @@ export class Host {
       session.check();
       if (session.state.updates && this.reportedTo !== client) {
         try {
+          const os = platform();
           await client.reportVersion({ version, boot: this.boot,
-            platform: platform() === "linux" && process.getuid?.() !== 0 ? "linux" : "manual" });
+            platform: (os === "linux" || os === "darwin" || os === "win32") && process.getuid?.() !== 0 ? os : "manual" });
           this.reportedTo = client;
         } catch (error) {
           report("Plugin version report failed", error);
