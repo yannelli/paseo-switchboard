@@ -4,13 +4,14 @@ export type Body={title:string,text:string,itemId?:string,revision?:number,actio
 export type Endpoint={readOnly?:boolean,project:string,address:string,title:string,status?:"running"|"idle",capabilities:string[]}
 export type Profile={description:string,tags:string[],platform:string,endpoints:Endpoint[]}
 export type Peer=Profile & {id:string,name:string,kind:'host'|'browser',key:string,online:boolean,seen:number,projects:Record<string,'read'|'full'>}
-export type State={endpointStatus?:boolean,endpointReadOnly?:boolean,excluded?:string[]|null,allowAll?:boolean,admin?:boolean,self:Peer,peers:Peer[],vapid:string,passkey:boolean}
+export type State={updates?:boolean,endpointStatus?:boolean,endpointReadOnly?:boolean,excluded?:string[]|null,allowAll?:boolean,admin?:boolean,self:Peer,peers:Peer[],vapid:string,passkey:boolean}
 export type Message={to:string,project:string,source:string,target:string,kind:Kind,body:Body,thread?:string,id?:string,ttl?:number}
 export type Event=Required<Omit<Message,'ttl'>> & {from:string,created:number,expires:number,seq:number,delivered:boolean}
 export function pair(url:string,code:string,name:string,kind:Credentials["kind"]):Promise<Credentials>
 export function fingerprint(key:string):Promise<string>
 export function connect(credentials:Credentials):{
  state(projects?:string[]):Promise<State>
+ reportVersion(info:{version:string,boot:string,platform:"linux"|"darwin"|"win32"|"manual"}):Promise<void>
  manage(command:unknown):Promise<unknown>
  publish(profile:Profile):Promise<void>
  send(input:Message):Promise<Event>

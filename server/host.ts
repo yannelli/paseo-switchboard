@@ -1,8 +1,12 @@
+import { randomUUID } from "node:crypto";
+import { platform } from "node:os";
 import { publishRoster, clearActivity } from "./roster";
+import { version } from "./version";
 import { view, type Change, type Compose, type Remote, type Reply, type View } from "../shared/switchboard";
 import { advertises, Denied, routeAllowed, validateProject, type Api } from "./access";
 import { connect, fingerprint, pair, type State } from "./device.js";
 import type { Request } from "../shared/management";
+import { checkRelease } from "./hub-release";
 import { manage, pairedClient, readHub } from "./management";
 import { discover, projectsFor, updatedRules } from "./projects";
 import { report } from "./log";
@@ -18,6 +22,8 @@ export class Host {
   private unwatch?: () => void;
   private status = "Not paired";
   private warning = "";
+  private readonly boot = randomUUID();
+  private reportedTo?: Client;
   private nextDiscovery = 0;
   private running?: Promise<void>;
   private again = false;
@@ -58,6 +64,12 @@ export class Host {
     this.unwatch = this.client = this.state = undefined;
     this.warning = "";
     this.status = status;
+  }
+
+  release(id: string) {
+    const { credentials } = this.store.current;
+    const client = pairedClient(this.client, credentials?.id, id);
+    return checkRelease(client, credentials!.url);
   }
 
   hub(id: string) {
@@ -127,6 +139,17 @@ export class Host {
     try {
       session = await this.session();
       session.check();
+      if (session.state.updates && this.reportedTo !== client) {
+        try {
+          const os = platform();
+          await client.reportVersion({ version, boot: this.boot,
+            platform: (os === "linux" || os === "darwin" || os === "win32") && process.getuid?.() !== 0 ? os : "manual" });
+          this.reportedTo = client;
+        } catch (error) {
+          report("Plugin version report failed", error);
+        }
+        session.check();
+      }
       if (!session.state.allowAll) {
         this.store.opened.clear();
         this.nextDiscovery = 0;

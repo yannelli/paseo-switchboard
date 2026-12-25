@@ -15,6 +15,7 @@ const { roster } = load("../client/roster.ts");
 const { targets } = load("../client/threads.ts");
 const { attachAgents } = load("../server/agents.ts");
 const { Host } = load("../server/host.ts");
+const { version } = load("../package.json");
 
 async function until(check, message) {
   for (let i = 0; i < 100; i++) {
@@ -82,6 +83,11 @@ test("open tools and directory follow agent and device permissions on both hosts
   const a = await startHost(t, west, "idle");
   const b = await startHost(t, east, "running");
   try {
+    const dashboard = await a.host.hub(west.id);
+    for (const id of [west.id, east.id]) {
+      assert.equal(dashboard.Updates[id].Version, version);
+      assert.equal(dashboard.Updates[id].Enrolled, false);
+    }
     const change = async access => {
       const rules = { fallback: "full", exceptions: [{ agentId: b.agent.id, access }] };
       const result = await b.host.change(b.host.store.current.revision, { action: "agent-rules", project: "general", rules });
