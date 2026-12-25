@@ -4,7 +4,7 @@ import { Denied, routeAllowed, validateProject, type Api } from "./access";
 import { connect, fingerprint, pair, type Profile, type State } from "./device.js";
 import type { Request } from "../shared/management";
 import { manage, pairedClient, readHub } from "./management";
-import { projectsFor } from "./projects";
+import { discover, projectsFor } from "./projects";
 import { report } from "./log";
 import { transmit, type Caller, type Client, type Session } from "./messages";
 import { receive } from "./receive";
@@ -17,8 +17,9 @@ function publishable(store: Store, state: State): Profile {
         (!state.allowAll && !Object.hasOwn(state.self.projects, p.project))) return [];
     if (state.allowAll && !p.agents.length && p.project !== "general" &&
         !store.current.projects.some(saved => saved.project === p.project)) return [];
-    return ["owner", ...p.agents.map(a => a.address)].map(address => ({
-      project: p.project, address, title: address === "owner" ? "Inbox" : address,
+    return [{address: "owner", agentId: ""}, ...p.agents].map(({address, agentId}) => ({
+      project: p.project, address, title: address === "owner" ? "Inbox" :
+        (state.allowAll && store.opened.get(agentId)?.title) || address,
       capabilities: ["message", "ask", "delegate", "reply"],
     }));
   });
@@ -34,6 +35,7 @@ export class Host {
   private status = "Not paired";
   private warning = "";
   private published = "";
+  private nextDiscovery = 0;
   private running?: Promise<void>;
   private again = false;
   private sending = false;
@@ -62,11 +64,12 @@ export class Host {
   attach(api: Api): void {
     const waiting = !this.api;
     this.api = api;
-    if (waiting && this.store.current.entries.some(e => e.status === "Waiting for Paseo")) void this.refresh();
+    if (waiting && (this.state?.allowAll || this.store.current.entries.some(e => e.status === "Waiting for Paseo"))) void this.refresh();
   }
 
   private disconnect(status: string): void {
     this.store.opened.clear();
+    this.nextDiscovery = 0;
     this.store.update(initial(this.store.current.revision + 1));
     this.unwatch?.();
     this.unwatch = this.client = this.state = undefined;
@@ -90,7 +93,7 @@ export class Host {
     const { credentials, revision, paused, profile, projects, entries } = this.store.current;
     const device = credentials ? { url: credentials.url, name: credentials.name, id: credentials.id,
       fingerprint: await fingerprint(credentials.key) } : null;
-    return view.parse({ device, revision, paused, profile, projects, status: paused ? "Paused" : this.status,
+    return view.parse({ device, ssh: this.store.current.ssh.map(({ project, name, host }) => ({ project, name, host })), revision, paused, profile, projects, status: paused ? "Paused" : this.status,
       admin: !!this.state?.admin, allowAll: !!this.state?.allowAll,
       self: this.state?.self ?? null, peers: this.state?.peers ?? [], warning: this.warning,
       entries: entries.filter(e => {
@@ -139,6 +142,18 @@ export class Host {
     try {
       session = await this.session();
       session.check();
+      if (!session.state.allowAll) {
+        this.store.opened.clear();
+        this.nextDiscovery = 0;
+      } else if (this.api && Date.now() >= this.nextDiscovery) {
+        await discover(this.store, session.state, this.api, session.check);
+        this.nextDiscovery = Date.now() + 15000;
+      } else if (!this.api && session.state.self.endpoints.some(e => e.address.startsWith("agent-"))) {
+        // Keep queued agent mail intact until Paseo gives the plugin its API.
+        this.state = session.state;
+        this.status = "Connected";
+        return;
+      }
       const profile = publishable(this.store, session.state);
       const text = JSON.stringify(profile);
       if (text !== this.published) {
@@ -192,7 +207,7 @@ export class Host {
     const data = this.store.current;
     if (revision !== data.revision) throw new Denied("Settings changed. Refresh and retry.");
     const next = revision + 1;
-    if (change.action === "refresh") return this.refresh();
+    if (change.action === "refresh") { this.nextDiscovery = 0; return this.refresh(); }
     if (change.action === "disconnect") return this.disconnect("Not paired");
     if (change.action === "pair") {
       if (data.credentials) throw new Denied("Disconnect the current host first.");
@@ -206,6 +221,17 @@ export class Host {
     if (!data.credentials) throw new Denied("Pair this host first.");
     if (change.action === "remote" || change.action === "send" || change.action === "reply") {
       await this.send(change.project, change);
+      return;
+    }
+    if (change.action === "ssh-add" || change.action === "ssh-remove") {
+      const { project, name } = change.action === "ssh-add" ? change.job : change;
+      const ssh = data.ssh.filter(j => j.project !== project || j.name !== name);
+      if (change.action === "ssh-add") {
+        if (this.state?.self.projects[project] !== "full") throw new Denied("Full project access required.");
+        if (ssh.length !== data.ssh.length || ssh.length >= 64) throw new Denied("Check the job name and limit.");
+        ssh.push(change.job);
+      }
+      this.store.update({ revision: next, ssh });
       return;
     }
     if (change.action === "pause") {
@@ -226,7 +252,8 @@ export class Host {
       const projects = data.projects.filter(p => p.project !== slug);
       if (change.action === "project") projects.push(validateProject(projects, change.project, this.state?.allowAll));
       const entries = data.entries.filter(e => e.project !== slug || (change.action !== "remove" && !e.remote));
-      this.store.update({ revision: next, projects, entries });
+      const ssh = change.action === "remove" ? data.ssh.filter(j => j.project !== slug) : data.ssh;
+      this.store.update({ revision: next, projects, entries, ssh });
     }
     void this.refresh();
   }

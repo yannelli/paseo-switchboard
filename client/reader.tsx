@@ -67,6 +67,8 @@ export function Conversation({ panel, thread, back, pin }: Props & { thread: Thr
 
 export function Composer({ panel, targets, initial, back }: Props & { targets: (Target & { name: string })[]; initial?: Target }) {
   const [recipient, select] = useState(initial ?? targets[0]);
+  const [filter, search] = useState("");
+  const matches = targets.filter(t => [t.name, t.address, t.project].join(" ").toLowerCase().includes(filter.toLowerCase()));
   const [kind, setKind] = useState<Compose["kind"]>("message");
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
@@ -74,8 +76,11 @@ export function Composer({ panel, targets, initial, back }: Props & { targets: (
   return <Reader compose back={back} heading={<Ink title style={fill}>New message</Ink>}>
     <View style={{ paddingTop: 24, gap: 16 }}>
       <Ink>To</Ink>
-      <Row>{targets.map(t => <Button key={[t.project, t.peer, t.address].join(":")} label={t.name + " · " + t.project}
+      {targets.length > 8 && <Field label="Find recipient" value={filter} onChangeText={search} />}
+      <Row>{matches.slice(0, 24).map(t => <Button key={[t.project, t.peer, t.address].join(":")} label={t.name + " · " + t.project}
         selected={target === t} onPress={() => select(t)} />)}</Row>
+      {matches.length > 24 && <Ink muted>Showing 24 of {matches.length}. Search to narrow the list.</Ink>}
+      {target && targets.length > 8 && <Ink>To: {target.name} · {target.address}</Ink>}
       {!target && <Ink danger>Select an available route.</Ink>}
       <Row>{(["message", "ask", "delegate"] as const).map(k => <Button key={k} label={{ message: "Message", ask: "Ask", delegate: "Delegate" }[k]}
         selected={kind === k} onPress={() => setKind(k)} />)}</Row>

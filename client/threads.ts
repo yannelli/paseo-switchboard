@@ -18,7 +18,8 @@ export function targets(data: View, project: string) {
   if (data.allowAll) return data.peers.flatMap(peer => Object.keys(peer.projects).flatMap(slug => {
     if ((project && project !== slug) || data.self?.projects[slug] !== "full") return [];
     const aliases = new Set(["owner", ...peer.endpoints.filter(e => e.project === slug).map(e => e.address)]);
-    return [...aliases].map(alias => ({ project: slug, peer: peer.id, address: alias, name: address(peer.name, alias) }));
+    return [...aliases].map(alias => ({ project: slug, peer: peer.id, address: alias, name: address(peer.name, alias === "owner" ? alias :
+      peer.endpoints.find(e => e.project === slug && e.address === alias)?.title || alias) }));
   }));
   return data.projects.flatMap(p => (project && project !== p.project) || data.self?.projects[p.project] !== "full" ||
     !["full", "custom"].includes(p.mode) ? [] : p.outbound.flatMap(route => {

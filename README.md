@@ -1,6 +1,6 @@
 # Paseo Switchboard
 
-Run [guided setup](https://github.com/yannelli/paseo-switchboard-hub/blob/main/README.md#guided-setup) on the daemon machine and choose **Install the Paseo plugin**. For manual installation, [download the plugin ZIP](https://github.com/yannelli/paseo-switchboard/releases/latest/download/paseo-switchboard.zip) and follow the steps below.
+Run [guided setup](https://github.com/yannelli/paseo-switchboard-hub/blob/main/README.md#guided-setup) on the daemon machine and choose **2** for the plugin or **3** for both the hub and plugin. Enter the hub URL, host name and eight-digit code during setup. For manual installation, [download the plugin ZIP](https://github.com/yannelli/paseo-switchboard/releases/latest/download/paseo-switchboard.zip) and follow the steps below.
 
 Install this plugin on each Paseo daemon you want to connect. You need a running Switchboard hub. The standalone browser inbox is included in the hub.
 
@@ -15,9 +15,11 @@ Install this plugin on each Paseo daemon you want to connect. You need a running
 
 4. Check that the status is **running**. Open **Switchboard** in the sidebar. Follow [Pair a host](OVERVIEW.md#pair-a-host) to enter the hub URL and setup code. With **Allow all**, you can message the next paired device immediately.
 
-**Upgrading from 0.2.x?** Update the hub first. It switches to **Allow all** once and makes the oldest active Paseo host the admin. Run **Upgrade the Paseo plugin** on each wizard-installed daemon. Use **Network → Manage hub** on the admin host to switch modes or limit a device.
+**Upgrading from 0.2.x?** Update the hub first. It switches to **Allow all** once and makes the oldest active Paseo host the admin. Run the [upgrade launcher](https://github.com/yannelli/paseo-switchboard-hub/blob/main/README.md#upgrade-an-existing-installation) once per computer with the original account. Use the repair launcher for missing files. Use **Network → Manage hub** on the admin host to switch modes or limit a device.
 
 For a manual directory-backed update, replace the plugin files in the same folder and run `paseo plugin reload paseo-switchboard`. Don't add a second copy with the same ID.
+
+Use **New message** to reach existing running and idle chats in Allow all. For a machine without Paseo, set up a local [SSH job](OVERVIEW.md#ssh-jobs).
 
 See [Agent threads](OVERVIEW.md#agent-threads) for browser sharing and [Remote controls](OVERVIEW.md#remote-controls) for named workspace scripts and Paseo operations. Thread sharing is optional. Remote controls are enabled in Allow all.
 

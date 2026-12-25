@@ -36,7 +36,7 @@ export function fixture(t) {
     to: "host", target: "bot", created: Date.now(), expires: Date.now() + 60000, body: { title: "Work", text: "Question" },
     delivered: false, kind: "ask", ...overrides });
   const queued = [], sent = [], acks = [];
-  const api = { agents: { ref: id => {
+  const api = { agents: { list: async () => ({ entries: [{ agent: { ...agent, status: "idle" } }], pageInfo: {} }), ref: id => {
     assert.equal(id, agent.id);
     return { refresh: async () => ({ agent }), send: async (...args) => { queued.push(args); } };
   } } };

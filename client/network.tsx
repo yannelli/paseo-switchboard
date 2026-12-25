@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import type { Route } from "../shared/switchboard";
+import { SSH } from "./ssh";
 import { RemoteControls } from "./controls";
 import { Button, Card, Field, Ink, Presence, Row, Split, type Panel } from "./ui";
 
@@ -53,6 +54,7 @@ export function Network(panel: Panel & { project: string; compose: (target: Targ
   const { data, project: filter, compose } = panel;
   const peers = data.peers.filter(peer => !filter || Object.hasOwn(peer.projects, filter));
   return <Split>
+    <SSH {...panel} />
     {!peers.length && <Card title="No shared devices" icon="Network"><Ink>{data.allowAll ? "Pair another device from Manage hub." : "Give both devices the same project in Manage hub."}</Ink></Card>}
     {peers.map(peer => <Card key={peer.id} title={peer.name} icon={peer.kind === "browser" ? "Smartphone" : "Monitor"}>
       <Presence label={[peer.online ? "Online" : "Offline", peer.platform || peer.kind].join(" · ")} online={peer.online} />
@@ -64,7 +66,8 @@ export function Network(panel: Panel & { project: string; compose: (target: Targ
         const aliases = new Set(["owner", ...peer.endpoints.filter(e => e.project === project).map(e => e.address)]);
         return <View key={project} style={{ gap: 6 }}>
           <Ink muted>{project} · {peer.projects[project]}</Ink>
-          <Row>{[...aliases].map(address => <Button key={address} label={address} icon="Send" disabled={data.paused ||
+          <Row>{[...aliases].map(address => <Button key={address} label={address === "owner" ? address :
+            peer.endpoints.find(e => e.project === project && e.address === address)?.title || address} icon="Send" disabled={data.paused ||
             data.self?.projects[project] !== "full" || (!data.allowAll && !grant?.outbound.some(r => r.peer === peer.id && r.address === address))}
             onPress={() => compose({ project, peer: peer.id, address })} />)}</Row>
           {(data.allowAll || grant) && peer.kind === "host" && <RemoteControls key={data.revision} panel={panel} project={project} grant={grant} peer={peer} />}

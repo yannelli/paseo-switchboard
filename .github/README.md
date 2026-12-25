@@ -6,7 +6,7 @@
 
 ## Install the plugin
 
-Run this on the computer running Paseo. Choose **3 · Install the Paseo plugin**. Review the code before typing `TRUST`. The plugin runs with the daemon’s OS permissions.
+Run this on the computer running Paseo. Choose **2** for the plugin or **3** to install the hub here too. Review the code before typing `TRUST`. The plugin runs with the daemon’s OS permissions.
 
 **Windows PowerShell 5.1 or later**
 

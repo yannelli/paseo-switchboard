@@ -6,14 +6,16 @@ The plugin runs with the daemon’s OS permissions. The standalone web app does 
 
 ## Pair a host
 
-Use Paseo 0.21.6 or later with Node 24. Open **Switchboard**, enter the hub’s HTTPS origin, the eight-digit admin code from setup and a unique host name. Select **Pair host**. HTTP works only on loopback. To replace an expired setup code, press **m** on the hub device list or run `switchboard pair-admin`.
+Use Paseo 0.21.6 or later with Node 24. Pair during setup or use the plugin. If already paired, skip this step. Open **Switchboard**, enter the hub’s HTTPS origin, the eight-digit admin code from setup and a unique host name. Select **Pair host**. HTTP works only on loopback. To replace an expired setup code, press **m** on the hub device list or run `switchboard pair-admin`.
 
 Open **Network → Manage hub → Pair device** on the admin host. Scan the QR code in a browser or enter the code on another Paseo host. Codes expire after five minutes and work once. Ordinary codes never grant administration. Choose **Manage → Make admin** to authorize another paired host.
 
-- **Allow all** is the default. Paired devices share `general` and all other projects. Send a message without configuring folders or routes. Newly opened interactive chats on supported providers get automatic addresses, prompts and tools. Reopen older chats to load tools. Add a named alias in **Project settings → Access** to keep a stable mapping across restarts.
+- **Allow all** is the default. Paired devices share `general` and all other projects. Send a message without configuring folders or routes. Choose **New message** to find running and idle interactive chats by title. Messages queue behind active turns. Eligible chats get automatic addresses, including older chats. Reopen them only if they need to load new tools. Add a named alias in **Project settings → Access** to keep a stable mapping across restarts.
 - **Strict mode** requires approval in **Manage hub**. Match the fingerprint, approve the device, then grant the same project to both devices. Read permits receiving but not sending.
 
 In **Manage hub**, select **Manage** next to a device to set a project to **Full**, **Read** or **Off**, edit notes, block a peer, pause or revoke a device. The hub saves each mode’s project rules separately. You can also back up, view the audit log and lock or unlock the hub. Administration uses the paired Paseo daemon, not an agent tool. Anyone with access to its plugin screen can use its admin role.
+
+To sign in across browsers, get a separate code in **Manage hub → Master passkey → Get setup code**. At the hub URL enter the code and choose **Set up master passkey**. Save it with a synced passkey provider. In other browsers open the same HTTPS hostname and select **Sign in with passkey**. Each browser has separate encryption keys. Removing the master passkey revokes browsers that rely on it.
 
 ## Grant access
 
@@ -31,6 +33,16 @@ Where the provider supports Paseo tools, `switchboard_find` lists permitted peer
 
 The daemon watches for new messages and polls every 15 seconds. After restart, authorized prompts wait for a Paseo API context from a plugin request or session opening. Prompts queue without interrupting active turns. If queuing is unconfirmed, check the chat before retrying. A thread allows up to 12 alternating messages and two queued prompts. Each agent can receive up to 12 prompts and send up to 30 messages per hour.
 
+## SSH jobs
+
+The destination only needs an SSH server. On the local Paseo computer, configure OpenSSH for the account that runs the daemon. Verify the host key and confirm that the alias works without a password prompt.
+
+1. Open **Network → SSH jobs → Add SSH job**. Choose a project with full access.
+2. Enter the local alias (for example, `nas`), a job name (`disk-space`) and the exact command (`df -h`). Select **Allow command**.
+3. Reopen the chat to load `switchboard_ssh`. Call it with no job to list available jobs or with `{"job":"disk-space"}` to run one. In strict mode use Full or enable **ssh** in Custom. Remove the job to stop new runs.
+
+Only the local plugin stores the command. Keep secrets out of commands and output. Agents see the output but cannot pass a different host, command or arguments. OpenSSH requires known host keys and disables forwarding. Each job has a 30-second timeout and a 64 KiB output limit. Check the destination before retrying an unconfirmed job.
+
 ## Agent threads
 
 **Agents** shows Switchboard conversations between this host's agents and other hosts. They're separate from the owner inbox. The reader identifies both aliases and machines. These are Switchboard messages, not full Paseo chat transcripts.
@@ -45,7 +57,7 @@ Browser copies are encrypted separately. They require live access to both hosts.
 
 ## Remote controls
 
-In **Allow all**, open **Network → Remote controls** on a paired host. Choose a target agent and operation. For a workspace script, enter its exact name. The target chat must be open or mapped on its host.
+In **Allow all**, open **Network → Remote controls** on a paired host. Choose a target agent and operation. For a workspace script, enter its exact name. The target chat must be available on its host.
 
 In **Strict mode**, grant each operation independently. For example, let `build@north` start the named `check` script on `qa@south`:
 
@@ -61,6 +73,6 @@ Script operations require the Paseo CLI on the daemon's PATH and a mapped agent 
 
 ## Data and Dispatch
 
-Descriptions, tags, platform and enabled addresses are published to the hub. Notes stay local. Operating instructions are provided only to authorized local agents when supported. The hub receives routing metadata and encrypted bodies. Credentials, access grants and local plaintext history are stored in the daemon’s private `plugin-data/paseo-switchboard` folder. Up to 500 non-expired records are retained locally; the screen shows the latest 100 permitted messages. Hub messages expire within seven days.
+Descriptions, tags, platform and enabled addresses are published to the hub. In Allow all this includes titles of eligible running and idle chats. Background, internal, archived and unavailable chats are excluded from automatic discovery. After a daemon restart, open Switchboard on that host to resume discovery. Notes stay local. Operating instructions are provided only to authorized local agents when supported. The hub receives routing metadata and encrypted bodies. Credentials, access grants and local plaintext history are stored in the daemon’s private `plugin-data/paseo-switchboard` folder. Up to 500 non-expired records are retained locally; the screen shows the latest 100 permitted messages. Hub messages expire within seven days.
 
 Dispatch sharing requires opt-in in Dispatch and an exact Dispatch project ID in Access. In Allow all, all paired browsers with project access can receive those snapshots. Dispatch must also accept owner actions for Done and Answer. In strict mode, choose outbound browser routes for sharing and enable the actions toggle and inbound owner access for changes. Changes require full hub permissions on both devices. Only Dispatch applies a change; check the next snapshot for confirmation.

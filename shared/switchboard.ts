@@ -1,11 +1,16 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 
-export const tools = ["find", "send", "ask", "delegate", "status", "reply", "remote"] as const;
+export const tools = ["find", "send", "ask", "delegate", "status", "reply", "remote", "ssh"] as const;
 export type Tool = typeof tools[number];
 export const modes = ["off", "read", "custom", "full"] as const;
 export const slug = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,62}$/);
 export const id = z.string().trim().min(1).max(256);
+export const sshJob = z.strictObject({
+  name: slug, project: slug, host: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/),
+  command: z.string().trim().min(1).max(1024).regex(/^[^\r\n\0]+$/),
+});
+export type SSHJob = z.infer<typeof sshJob>;
 export const content = z.string().trim().min(1).max(5000);
 export const title = z.string().trim().min(1).max(120);
 export const destination = z.strictObject({ peer: id, address: slug });
@@ -53,7 +58,7 @@ export const entry = z.object({
 });
 export type Entry = z.infer<typeof entry>;
 export const view = z.object({
-  revision: z.number(), paused: z.boolean(), profile, projects: z.array(project),
+  ssh: z.array(sshJob.omit({ command: true })), revision: z.number(), paused: z.boolean(), profile, projects: z.array(project),
   device: z.object({ url: z.string(), name: z.string(), id: z.string(), fingerprint: z.string() }).nullable(),
   self: peer.nullable(), peers: z.array(peer), entries: z.array(entry),
   status: z.string(), warning: z.string(), admin: z.boolean(), allowAll: z.boolean(),
@@ -65,6 +70,8 @@ export type Compose = z.infer<typeof compose>;
 export type Reply = z.infer<typeof reply>;
 const change = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("pair"), url: z.string().trim().max(512), code: z.string().regex(/^\d{4}-?\d{4}$/), name: z.string().regex(/^[a-zA-Z0-9-]{1,40}$/) }),
+  z.strictObject({ action: z.literal("ssh-add"), job: sshJob }),
+  z.strictObject({ action: z.literal("ssh-remove"), project: slug, name: slug }),
   z.strictObject({ action: z.literal("disconnect") }),
   z.strictObject({ action: z.literal("pause"), paused: z.boolean() }),
   z.strictObject({ action: z.literal("refresh") }),
