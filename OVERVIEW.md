@@ -45,7 +45,9 @@ Only the local plugin stores the command. Keep secrets out of commands and outpu
 
 ## Agent threads
 
-**Agents** shows Switchboard conversations between this host's agents and other hosts. They're separate from the owner inbox. The reader identifies both aliases and machines. These are Switchboard messages, not full Paseo chat transcripts.
+**Agents** groups addresses by host. Filter by Running or Idle, search by title, alias, project or host, then choose **Message**. Older hosts and aliases without a current status show Unknown. Offline hosts keep their addresses for queued mail.
+
+**Threads** shows Switchboard conversations between this host's agents and other hosts. They're separate from the owner inbox. The reader identifies both aliases and machines. These are Switchboard messages, not full Paseo chat transcripts.
 
 To see them on a phone or another browser:
 
@@ -73,6 +75,6 @@ Script operations require the Paseo CLI on the daemon's PATH and a mapped agent 
 
 ## Data and Dispatch
 
-Descriptions, tags, platform and enabled addresses are published to the hub. In Allow all this includes titles of eligible running and idle chats. Background, internal, archived and unavailable chats are excluded from automatic discovery. After a daemon restart, open Switchboard on that host to resume discovery. Notes stay local. Operating instructions are provided only to authorized local agents when supported. The hub receives routing metadata and encrypted bodies. Credentials, access grants and local plaintext history are stored in the daemon’s private `plugin-data/paseo-switchboard` folder. Up to 500 non-expired records are retained locally; the screen shows the latest 100 permitted messages. Hub messages expire within seven days.
+Descriptions, tags, platform and enabled addresses are published to the hub. In Allow all this includes the activity status of eligible running and idle chats and the titles of automatically addressed chats. Background, internal, archived and unavailable chats are excluded from automatic discovery. After a daemon restart, open Switchboard on that host to resume discovery. Notes stay local. Operating instructions are provided only to authorized local agents when supported. The hub receives routing metadata and encrypted bodies. Credentials, access grants and local plaintext history are stored in the daemon’s private `plugin-data/paseo-switchboard` folder. Up to 500 non-expired records are retained locally; the screen shows the latest 100 permitted messages. Hub messages expire within seven days.
 
 Dispatch sharing requires opt-in in Dispatch and an exact Dispatch project ID in Access. In Allow all, all paired browsers with project access can receive those snapshots. Dispatch must also accept owner actions for Done and Answer. In strict mode, choose outbound browser routes for sharing and enable the actions toggle and inbound owner access for changes. Changes require full hub permissions on both devices. Only Dispatch applies a change; check the next snapshot for confirmation.

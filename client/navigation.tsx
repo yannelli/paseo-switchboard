@@ -4,16 +4,18 @@ import { Pressable, View } from "react-native";
 import { switchboardIcon } from "../shared/mark";
 import { Button, fill, Ink, row, useUI } from "./ui";
 
-const destinations = { Inbox: "Inbox", Work: "ListTodo", Agents: "Bot", Network: "Network" };
+const destinations = { Inbox: "Inbox", Work: "ListTodo", Agents: "Bot", Threads: "MessagesSquare", Network: "Network" };
 export type Queue = keyof typeof destinations;
 
 type Props = {
-  queue: Queue; go: (value: Queue) => void; count: number; compose: () => void; disabled: boolean;
+  queue: Queue; go: (value: Queue) => void; count: number;
 };
 
-export function Navigation({ queue, go, count, compose, disabled }: Props) {
+export function Navigation({ queue, go, count }: Props) {
   const { tone, meta, compact, gutter, split } = useUI();
-  return <View style={{ ...row, paddingHorizontal: split ? 12 : gutter, justifyContent: "space-between",
+  const narrow = split && queue !== "Agents" && queue !== "Network";
+  return <View style={{ ...row, paddingHorizontal: narrow ? 12 : gutter, justifyContent: "space-between",
+    ...(!compact && !narrow ? { alignSelf: "center", width: "100%", maxWidth: 896 } : {}),
     minHeight: compact ? 68 : 56, gap: compact ? 4 : 8, borderColor: tone.divider,
     borderTopWidth: compact ? 1 : 0, borderBottomWidth: !compact && !split ? 1 : 0 }}>
     {(Object.keys(destinations) as Queue[]).map(key => {
@@ -24,13 +26,12 @@ export function Navigation({ queue, go, count, compose, disabled }: Props) {
           flexDirection: compact ? "column" : "row", alignItems: "center", justifyContent: "center",
           minHeight: 44, minWidth: 44, gap: compact ? 4 : 6, opacity: pressed ? 0.65 : 1,
         })}>
-        <Icon name={destinations[key]} size={compact ? 20 : 18} color={active && compact ? tone.accent : color} />
+        {!narrow && <Icon name={destinations[key]} size={compact ? 20 : 18} color={active && compact ? tone.accent : color} />}
         <Ink style={{ color, fontSize: compact ? meta : 15, fontWeight: active ? "600" : "500" }}>{key}</Ink>
         {!compact && !split && key === "Inbox" && count > 0 && <Ink style={{ fontSize: meta, color, fontWeight: "600", textAlign: "center",
           backgroundColor: tone.field, minWidth: 20, paddingHorizontal: 4, lineHeight: 20, borderRadius: 6 }}>{count}</Ink>}
       </Pressable>;
     })}
-    {compact && <Button primary icon="Plus" label="New message" iconOnly disabled={disabled} onPress={compose} />}
   </View>;
 }
 
@@ -65,19 +66,22 @@ export function Projects({ projects, project, select, settings }: {
   </View>;
 }
 
-export function Header({ search, setSearch, compose, disabled }: Pick<Props, "compose" | "disabled"> & {
+export function Header({ search, setSearch, compose, disabled, agents }: {
+  compose: () => void; disabled: boolean; agents: boolean;
   search: string | null; setSearch: (value: string | null) => void;
 }) {
   const { compact, gutter } = useUI();
+  const label = agents ? "Search agents" : "Search inbox";
   return <View style={{ ...row, paddingHorizontal: gutter, height: compact ? 60 : 64, gap: 12 }}>
     {(!compact || search === null) && <Brand />}
-    {compact && search === null ? <Button label="Search inbox" icon="Search" iconOnly quiet onPress={() => setSearch("")} />
-      : <Search search={search} setSearch={setSearch} />}
-    {!compact && <Button label="New message" icon="Plus" disabled={disabled} onPress={compose} />}
+    {compact && search === null ? <Button label={label} icon="Search" iconOnly quiet onPress={() => setSearch("")} />
+      : <Search search={search} setSearch={setSearch} label={label} />}
+    {(!compact || search === null) && <Button label="New message" icon="Plus" primary={compact} iconOnly={compact} disabled={disabled} onPress={compose} />}
   </View>;
 }
 
-function Search({ search, setSearch }: {
+function Search({ search, setSearch, label }: {
+  label: string;
   search: string | null; setSearch: (value: string | null) => void;
 }) {
   const { c, tone, sm, compact: phone } = useUI();
@@ -85,19 +89,19 @@ function Search({ search, setSearch }: {
   return <View style={{ ...row, flex: 1, minWidth: 0, maxWidth: search === null ? 224 : 560, borderRadius: 8, borderWidth: 1,
     paddingLeft: 12, paddingRight: 4, gap: 8, height: phone ? 44 : 36,
     borderColor: focused && search !== null ? tone.primary : tone.outline, backgroundColor: tone.paper }}>
-    {search === null ? <Pressable accessibilityRole="button" accessibilityLabel="Search inbox"
+    {search === null ? <Pressable accessibilityRole="button" accessibilityLabel={label}
       style={{ ...row, ...fill, alignSelf: "stretch", paddingRight: 10 }}
       onPress={() => setSearch("")}>
       <Icon name="Search" color={tone.muted} size={16} />
-      <Ink muted style={{ ...fill, marginLeft: 8 }}>Search Switchboard</Ink>
+      <Ink muted style={{ ...fill, marginLeft: 8 }}>{label}</Ink>
       {!phone && <View style={{ borderWidth: 1, borderColor: tone.outline, borderRadius: 5, paddingHorizontal: 6 }}>
         <Ink muted>/</Ink>
       </View>}
     </Pressable> : <>
       <Icon name="Search" color={tone.muted} size={16} />
-      <TextInput autoFocus accessibilityLabel="Search inbox" autoCorrect={false} autoCapitalize="none"
+      <TextInput autoFocus accessibilityLabel={label} autoCorrect={false} autoCapitalize="none"
         onFocus={() => focus(true)} onBlur={() => focus(false)} onChangeText={setSearch} value={search}
-        placeholder="Search Switchboard" placeholderTextColor={tone.muted}
+        placeholder={label} placeholderTextColor={tone.muted}
         style={{ ...fill, padding: 0, color: c.foreground, fontSize: phone ? 16 : sm }}
         onKeyPress={({ nativeEvent }) => { if (nativeEvent.key === "Escape") setSearch(null); }} />
       <Button quiet iconOnly icon="X" label="Close search" onPress={() => { focus(false); setSearch(null); }} />
