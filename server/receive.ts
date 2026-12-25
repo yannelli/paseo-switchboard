@@ -3,6 +3,7 @@ import { Denied, dispatchState, routeAllowed, type Api } from "./access";
 import { dispatchAction, syncDispatch } from "./dispatch";
 import type { Event } from "./device.js";
 import { report } from "./log";
+import { projectsFor } from "./projects";
 import { executeRemote } from "./remote";
 import { ingest, prompt, type Session } from "./messages";
 
@@ -13,7 +14,7 @@ function mappings(projects: Project[]): Record<string, string> {
 
 async function applyAction(session: Session, event: Event): Promise<void> {
   const { store, client, state, check } = session;
-  const project = store.current.projects.find(p => p.project === event.project);
+  const project = projectsFor(store, state).find(p => p.project === event.project);
   const owner = { peer: event.from, address: "owner" };
   if (!project || event.expires <= Date.now() || event.to !== state.self.id ||
       !state.peers.some(p => p.id === event.from && p.kind === "browser") ||
@@ -85,7 +86,7 @@ export async function receive(session: Session, api?: Api): Promise<string> {
     }
   }
   check();
-  const { projects } = store.current;
+  const projects = projectsFor(store, state);
   const filtered = dispatchState(projects, state);
   // Recheck locally even during a long batch if access changes or the kill switch is pressed.
   await syncDispatch({ ...client, send: input => { check(); return client.send(input); } },

@@ -24,6 +24,7 @@ export function initial(revision = 0): Data {
 
 export class Store {
   readonly dir: string;
+  readonly opened = new Map<string, { project: string; cwd: string; address: string }>();
   private readonly path: string;
   private data: Data;
 

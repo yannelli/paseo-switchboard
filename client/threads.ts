@@ -15,6 +15,11 @@ export function age(created: number): string {
 }
 
 export function targets(data: View, project: string) {
+  if (data.allowAll) return data.peers.flatMap(peer => Object.keys(peer.projects).flatMap(slug => {
+    if ((project && project !== slug) || data.self?.projects[slug] !== "full") return [];
+    const aliases = new Set(["owner", ...peer.endpoints.filter(e => e.project === slug).map(e => e.address)]);
+    return [...aliases].map(alias => ({ project: slug, peer: peer.id, address: alias, name: address(peer.name, alias) }));
+  }));
   return data.projects.flatMap(p => (project && project !== p.project) || data.self?.projects[p.project] !== "full" ||
     !["full", "custom"].includes(p.mode) ? [] : p.outbound.flatMap(route => {
       const peer = data.peers.find(peer => peer.id === route.peer && Object.hasOwn(peer.projects, p.project));
@@ -27,7 +32,7 @@ export function canReply(data: View, latest: Entry): boolean {
   const { project, peer, address } = latest;
   const grant = data.projects.find(p => p.project === project);
   return latest.incoming && latest.local === "owner" && ["message", "ask", "delegate", "reply"].includes(latest.kind) &&
-    !!grant?.inbound.some(r => r.peer === peer && r.address === address) &&
+    (data.allowAll || !!grant?.inbound.some(r => r.peer === peer && r.address === address)) &&
     targets(data, project).some(t => t.peer === peer && t.address === address);
 }
 

@@ -56,7 +56,7 @@ export const view = z.object({
   revision: z.number(), paused: z.boolean(), profile, projects: z.array(project),
   device: z.object({ url: z.string(), name: z.string(), id: z.string(), fingerprint: z.string() }).nullable(),
   self: peer.nullable(), peers: z.array(peer), entries: z.array(entry),
-  status: z.string(), warning: z.string(),
+  status: z.string(), warning: z.string(), admin: z.boolean(), allowAll: z.boolean(),
 });
 export type View = z.infer<typeof view>;
 export const compose = destination.extend({ kind: z.enum(["message", "ask", "delegate"]), title, text: content });

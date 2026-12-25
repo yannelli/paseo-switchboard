@@ -1,6 +1,7 @@
 import { operationNames, type Compose, type Entry, type Project, type Remote, type Reply, type Tool } from "../shared/switchboard";
 import { advertises, allowedTools, authorizeActor, Denied, routeAllowed, type Actor, type Api } from "./access";
 import type { connect, Event, State } from "./device.js";
+import { projectsFor } from "./projects";
 import { share } from "./observe";
 import { accepts, permit } from "./remote";
 import type { RecordEntry, Store } from "./store";
@@ -37,7 +38,8 @@ export function canPrompt(state: State, p: Project, row: RecordEntry): boolean {
 
 export function ingest({ store, state, check }: Session, events: Event[]): void {
   check();
-  const { entries: previous, projects } = store.current;
+  const { entries: previous } = store.current;
+  const projects = projectsFor(store, state);
   const entries = [...previous];
   const acks: string[] = [];
   let cursor = store.current.cursor;
@@ -82,10 +84,10 @@ export function ingest({ store, state, check }: Session, events: Event[]): void 
 
 export async function scope(session: Session, slug: string, tool: Tool, caller?: Caller): Promise<Project> {
   const { state, store, check } = session;
-  const { projects } = store.current;
+  const projects = projectsFor(store, state);
   const p = projects.find(p => p.project === slug);
   if (!p || p.mode === "off" || !Object.hasOwn(state.self.projects, slug)) throw new Denied("Project unavailable.");
-  if (caller && (!allowedTools(p).includes(tool) ||
+  if (caller && (!allowedTools(p, state.allowAll).includes(tool) ||
       await authorizeActor(caller.api, projects, caller.agent, p) !== caller.alias)) throw new Denied("Outside this grant.");
   check();
   return p;
@@ -126,7 +128,7 @@ export async function transmit(session: Session, slug: string, input: Compose | 
 
 export async function prompt(session: Session, api: Api, row: RecordEntry): Promise<void> {
   const { store, check, state } = session;
-  const { projects } = store.current;
+  const projects = projectsFor(store, state);
   const p = projects.find(p => p.project === row.project);
   if (!p || !row.agentId || !canPrompt(state, p, row)) return store.setStatus(row.id, "Blocked");
   const handle = api.agents.ref(row.agentId);

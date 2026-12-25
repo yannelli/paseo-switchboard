@@ -2,15 +2,21 @@ import { platform } from "node:os";
 import { view, type Change, type Compose, type Remote, type Reply, type View } from "../shared/switchboard";
 import { Denied, routeAllowed, validateProject, type Api } from "./access";
 import { connect, fingerprint, pair, type Profile, type State } from "./device.js";
+import type { Request } from "../shared/management";
+import { manage, pairedClient, readHub } from "./management";
+import { projectsFor } from "./projects";
 import { report } from "./log";
 import { transmit, type Caller, type Client, type Session } from "./messages";
 import { receive } from "./receive";
 import { initial, Store } from "./store";
 
 function publishable(store: Store, state: State): Profile {
-  const { profile: { description, tags }, projects, paused } = store.current;
-  const endpoints = projects.flatMap(p => {
-    if (paused || p.mode === "off" || !Object.hasOwn(state.self.projects, p.project)) return [];
+  const { profile: { description, tags }, paused } = store.current;
+  const endpoints = projectsFor(store, state).flatMap(p => {
+    if (paused || p.mode === "off" || state.excluded?.includes(p.project) ||
+        (!state.allowAll && !Object.hasOwn(state.self.projects, p.project))) return [];
+    if (state.allowAll && !p.agents.length && p.project !== "general" &&
+        !store.current.projects.some(saved => saved.project === p.project)) return [];
     return ["owner", ...p.agents.map(a => a.address)].map(address => ({
       project: p.project, address, title: address === "owner" ? "Inbox" : address,
       capabilities: ["message", "ask", "delegate", "reply"],
@@ -60,6 +66,7 @@ export class Host {
   }
 
   private disconnect(status: string): void {
+    this.store.opened.clear();
     this.store.update(initial(this.store.current.revision + 1));
     this.unwatch?.();
     this.unwatch = this.client = this.state = undefined;
@@ -67,15 +74,28 @@ export class Host {
     this.status = status;
   }
 
+  hub(id: string) {
+    return readHub(pairedClient(this.client, this.store.current.credentials?.id, id));
+  }
+
+  async manage(input: Request) {
+    const client = pairedClient(this.client, this.store.current.credentials?.id, input.host);
+    const result = await manage(client, input);
+    if (this.client === client && !result.error) await this.refresh();
+    return result;
+  }
+
   async read(): Promise<View> {
+    const active = projectsFor(this.store, this.state);
     const { credentials, revision, paused, profile, projects, entries } = this.store.current;
     const device = credentials ? { url: credentials.url, name: credentials.name, id: credentials.id,
       fingerprint: await fingerprint(credentials.key) } : null;
     return view.parse({ device, revision, paused, profile, projects, status: paused ? "Paused" : this.status,
+      admin: !!this.state?.admin, allowAll: !!this.state?.allowAll,
       self: this.state?.self ?? null, peers: this.state?.peers ?? [], warning: this.warning,
       entries: entries.filter(e => {
         if (!this.state || paused || e.expires <= Date.now() || ["dispatch", "decision"].includes(e.kind)) return false;
-        const p = projects.find(p => p.project === e.project);
+        const p = active.find(p => p.project === e.project);
         return p && routeAllowed(this.state, p, e, e.incoming) && (e.local === "owner" ||
           p.agents.some(a => a.address === e.local && a.agentId === e.agentId));
       }).slice(-100) });
@@ -180,7 +200,7 @@ export class Host {
       if (this.store.current.revision !== revision) throw new Denied("Pairing changed.");
       this.store.update({ revision: next, credentials });
       this.client = connect(credentials);
-      this.status = "Awaiting approval";
+      this.status = "Connecting";
       return this.refresh();
     }
     if (!data.credentials) throw new Denied("Pair this host first.");
@@ -204,7 +224,7 @@ export class Host {
     } else {
       const slug = change.action === "remove" ? change.project : change.project.project;
       const projects = data.projects.filter(p => p.project !== slug);
-      if (change.action === "project") projects.push(validateProject(projects, change.project));
+      if (change.action === "project") projects.push(validateProject(projects, change.project, this.state?.allowAll));
       const entries = data.entries.filter(e => e.project !== slug || (change.action !== "remove" && !e.remote));
       this.store.update({ revision: next, projects, entries });
     }

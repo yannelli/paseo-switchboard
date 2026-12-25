@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { remote, type Permission, type Project, type Remote } from "../shared/switchboard";
 import { advertises, authorizeActor, Denied, routeAllowed, type Api } from "./access";
 import type { Event, State } from "./device.js";
+import { projectsFor } from "./projects";
 import { report } from "./log";
 import type { Session } from "./messages";
 import type { RecordEntry } from "./store";
@@ -16,6 +17,11 @@ export function permit(state: State, project: Project, local: string, direction:
   if (state.self.kind !== "host" || !advertises(state.self, project.project, local) ||
       !state.peers.some(peer => peer.id === request.peer && peer.kind === "host") ||
       !routeAllowed(state, project, request, true) || !routeAllowed(state, project, request, false)) return;
+  if (state.allowAll) {
+    if ((direction === "inbound" ? local : request.address) === "owner" ||
+        ["start", "stop"].includes(request.operation) !== !!request.script) return;
+    return { ...request, local, direction };
+  }
   return project.permissions.find(p => p.direction === direction && p.local === local && p.peer === request.peer &&
     p.address === request.address && p.operation === request.operation && p.script === request.script);
 }
@@ -35,7 +41,7 @@ export function accepts(state: State, project: Project, event: Event): boolean {
 
 function valid(session: Session, state: State, row: RecordEntry, event: Event): Permission {
   session.check();
-  const project = session.store.current.projects.find(p => p.project === event.project);
+  const project = projectsFor(session.store, state).find(p => p.project === event.project);
   const request = incoming(event);
   const grant = project && request && permit(state, project, event.target, "inbound", request);
   if (!grant || !project || state.self.id !== event.to || session.store.current.paused ||
@@ -48,7 +54,7 @@ function valid(session: Session, state: State, row: RecordEntry, event: Event): 
 async function run(session: Session, api: Api, row: RecordEntry, event: Event): Promise<string> {
   const { store, client } = session;
   const rule = valid(session, session.state, row, event);
-  const { projects } = store.current;
+  const projects = projectsFor(store, session.state);
   const project = projects.find(p => p.project === row.project)!;
   const handle = api.agents.ref(row.agentId!);
   const agent = (await handle.refresh())?.agent;

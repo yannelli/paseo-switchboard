@@ -10,7 +10,7 @@ export type Api = PluginHandlerContext["paseo"];
 export type Actor = { id: string; cwd: string; workspaceId?: string | null };
 export class Denied extends Error {}
 
-function contains(root: string, cwd: string): boolean {
+export function contains(root: string, cwd: string): boolean {
   const part = relative(root, cwd);
   return part !== ".." && !part.startsWith(".." + sep) && !isAbsolute(part);
 }
@@ -27,7 +27,7 @@ function directory(path: string): string {
   throw new Denied("Choose an existing absolute project folder.");
 }
 
-export function validateProject(others: Project[], input: Project): Project {
+export function validateProject(others: Project[], input: Project, allowAll = false): Project {
   const roots = input.roots.map(directory);
   const occupied = others.flatMap(p => p.roots);
   for (const root of roots) {
@@ -51,7 +51,7 @@ export function validateProject(others: Project[], input: Project): Project {
     if (["start", "stop"].includes(rule.operation) !== !!rule.script) throw new Denied("Specify a name only for script controls.");
   }
   if (new Set(input.observers).size !== input.observers.length ||
-      input.observers.some(peer => !includes(input.outbound, peer, "owner"))) throw new Denied("Sharing needs an outbound browser route.");
+      !allowAll && input.observers.some(peer => !includes(input.outbound, peer, "owner"))) throw new Denied("Sharing needs an outbound browser route.");
   if (input.dispatch && others.some(p => p.dispatch === input.dispatch)) throw new Denied("Dispatch project already mapped.");
   if (input.actions && !input.dispatch) throw new Denied("Enter the Dispatch project ID first.");
   if (others.length >= 32 || ids.size + others.length + 1 > 256) throw new Denied("Too many endpoints.");
@@ -62,8 +62,8 @@ export async function authorizeActor(api: Api, projects: Project[], actor: Actor
   const grant = project.agents.find(a => a.agentId === actor.id);
   if (project.mode === "off" || !grant) throw new Denied("Agent not granted access.");
   const cwd = directory(actor.cwd);
+  if (project.roots.some(root => contains(root, cwd))) return grant.address;
   const local = projects.find(p => p.roots.some(r => contains(r, cwd)));
-  if (local === project) return grant.address;
   // Trust the daemon's checkout placement, never .git text, agent labels or user-supplied metadata.
   if (!local && actor.workspaceId) {
     const ws = await api.workspaces.ref(actor.workspaceId).refresh();
@@ -74,7 +74,8 @@ export async function authorizeActor(api: Api, projects: Project[], actor: Actor
   throw new Denied("Agent outside the project folders.");
 }
 
-export function allowedTools(project: Project): readonly Tool[] {
+export function allowedTools(project: Project, allowAll = false): readonly Tool[] {
+  if (allowAll) return tools;
   switch (project.mode) {
     case "full": return project.permissions.some(p => p.direction === "outbound" && p.local !== "owner")
       ? tools : tools.filter(key => key !== "remote");
@@ -97,7 +98,7 @@ export function routeAllowed(state: State, p: Project, route: Route, inbound: bo
   const peer = state.peers.find(other => other.id === route.peer);
   return !!peer && peer.id !== state.self.id && p.mode !== "off" && Object.hasOwn(state.self.projects, p.project) &&
     (inbound ? peer.projects[p.project] === "full" : p.mode !== "read" && state.self.projects[p.project] === "full") &&
-    includes(inbound ? p.inbound : p.outbound, peer.id, route.address) && advertises(peer, p.project, route.address);
+    (state.allowAll || includes(inbound ? p.inbound : p.outbound, peer.id, route.address)) && advertises(peer, p.project, route.address);
 }
 
 export function dispatchState(projects: Project[], state: State): State {
