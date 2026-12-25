@@ -10,6 +10,11 @@ export type Event=Required<Omit<Message,'ttl'>> & {from:string,created:number,ex
 export function pair(url:string,code:string,name:string,kind:Credentials["kind"]):Promise<Credentials>
 export function fingerprint(key:string):Promise<string>
 export function connect(credentials:Credentials):{
+ dispatch(input:{fingerprint:string,version?:string,board?:string,notify?:boolean}):Promise<{key?:string,version?:string,edit?:string}>
+ dispatchBox(peerKey:string,version:string):Promise<{
+  seal(kind:"board",value:unknown):Promise<string>
+  open(kind:"edit",value:string):Promise<unknown>
+ }>
  state():Promise<State>
  manage(command:unknown):Promise<unknown>
  publish(profile:Profile):Promise<void>
