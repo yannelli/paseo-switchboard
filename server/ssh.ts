@@ -30,7 +30,7 @@ export function sshTool(host: Host, project: string, agentId: string, alias: str
     input,
     async execute(data, ctx) {
       try {
-        if (ctx.agent.id !== agentId || ctx.signal?.aborted) throw new Denied("Outside this grant.");
+        if (ctx.agent.id !== agentId || ctx.agent.parentAgentId || ctx.agent.background || ctx.signal?.aborted) throw new Denied("Outside this grant.");
         const { job } = input.parse(data);
         const session = await host.session();
         await scope(session, project, "ssh", { agent: ctx.agent, api: ctx.paseo, alias });
@@ -48,6 +48,7 @@ export function sshTool(host: Host, project: string, agentId: string, alias: str
         session.store.update({ limits: [...limits, { agentId, at: now, thread: "ssh:" + job, inbound: false }] });
         const output = await runSSH(target, ctx.signal);
         session.check();
+        await scope(session, project, "ssh", { agent: ctx.agent, api: ctx.paseo, alias });
         return { structuredContent: { job, output } };
       } catch (error) {
         if (!(error instanceof Denied)) report("SSH job unconfirmed", error);

@@ -13,9 +13,17 @@ Open **Network → Manage hub → Pair device** on the admin host. Scan the QR c
 - **Allow all** is the default. Paired devices share `general` and all other projects. Send a message without configuring folders or routes. Choose **New message** to find running and idle interactive chats by title. Messages queue behind active turns. Eligible chats get automatic addresses, including older chats. Reopen them only if they need to load new tools. Add a named alias in **Project settings → Access** to keep a stable mapping across restarts.
 - **Strict mode** requires approval in **Manage hub**. Match the fingerprint, approve the device, then grant the same project to both devices. Read permits receiving but not sending.
 
-In **Manage hub**, select **Manage** next to a device to set a project to **Full**, **Read** or **Off**, edit notes, block a peer, pause or revoke a device. The hub saves each mode’s project rules separately. You can also back up, view the audit log and lock or unlock the hub. Administration uses the paired Paseo daemon, not an agent tool. Anyone with access to its plugin screen can use its admin role.
+In **Manage hub**, select **Manage** next to a device to set a project to **Allow**, **Read** or **Deny**, edit notes, block a peer, pause or revoke a device. The hub saves each mode’s project rules separately. You can also back up, view the audit log and lock or unlock the hub. Administration uses the paired Paseo daemon, not an agent tool. Anyone with access to its plugin screen can use its admin role.
 
 To sign in across browsers, get a separate code in **Manage hub → Master passkey → Get setup code**. At the hub URL enter the code and choose **Set up master passkey**. Save it with a synced passkey provider. In other browsers open the same HTTPS hostname and select **Sign in with passkey**. Each browser has separate encryption keys. Removing the master passkey revokes browsers that rely on it.
+
+## Optional exceptions
+
+In **Allow all**, open **Manage hub → Project access** on an administrator host. Pick a project. Choose **Deny** for devices to exclude. For an allowlist, mark the devices to keep with **Allow** or **Read** before switching to **Allowlist**. Unlisted devices, including new pairings, then lose access. **Remove** restores the project default. A device block always stops communication in both directions.
+
+On the host running the agents, open **Project settings → Access → Edit access**. Choose a project folder or repository. Paseo worktrees follow their project. Unmapped chats use `general`. Under **Agents on this host**, choose the default and add individual exceptions. **Read** permits finding peers and checking messages without prompts, sending, remote controls or SSH. **Deny** hides the agent and disables its tools. Save to apply changes. Reopen chats to load newly allowed tools.
+
+These rules govern Switchboard, not filesystem access. Local exceptions cannot exceed the hub grant. Strict mode uses its own grants.
 
 ## Grant access
 
@@ -24,7 +32,7 @@ Use these steps for **Strict mode**. Allow all uses automatic routes without ove
 1. Open **Project settings → Access**. Then select the project and enter its absolute project folders. Use a different non-overlapping root for each project. Paseo worktrees inherit their project root. For a bot chat, add its exact folder, not a common parent of multiple bots.
 2. Choose Off, Read, Custom or Full. Off is the default. Read permits receiving and the find and status tools. Custom selects individual tools. Full enables all messaging tools. Remote operations need additional grants. Local settings cannot exceed hub permissions.
 3. Enable each remote address for inbound, outbound or both. These grants apply across the project. Replies need both directions. The owner address is the manual inbox. Network shows selectable peer IDs and available addresses.
-4. Add an existing agent or bot chat by Paseo ID and give it a unique public alias. An ID alone is insufficient: the agent must also be in a granted folder. Enable **Allow prompts** only to let remote content start turns in that chat under its existing permissions. Without it, messages remain in the inbox. Read mode never prompts.
+4. Open **Advanced settings**. Add an existing agent or bot chat by Paseo ID and give it a unique public alias. An ID alone is insufficient: the agent must also be in a granted folder. Enable **Allow prompts** only to let remote content start turns in that chat under its existing permissions. Without it, messages remain in the inbox. Read mode never prompts.
 5. Save and reopen affected agents to load tools. Pause all stops local messaging, tools and sync. Disconnect clears local pairing, settings and inbox. Revoke access separately at the hub.
 
 ## Agent tools
@@ -45,7 +53,9 @@ Only the local plugin stores the command. Keep secrets out of commands and outpu
 
 ## Agent threads
 
-**Agents** shows Switchboard conversations between this host's agents and other hosts. They're separate from the owner inbox. The reader identifies both aliases and machines. These are Switchboard messages, not full Paseo chat transcripts.
+**Agents** groups addresses by host. Filter by Running or Idle, search by title, alias, project or host, then choose **Message**. Older hosts and aliases without a current status show Unknown. Offline hosts keep their addresses for queued mail.
+
+**Threads** shows Switchboard conversations between this host's agents and other hosts. They're separate from the owner inbox. The reader identifies both aliases and machines. These are Switchboard messages, not full Paseo chat transcripts.
 
 To see them on a phone or another browser:
 
@@ -73,6 +83,6 @@ Script operations require the Paseo CLI on the daemon's PATH and a mapped agent 
 
 ## Data and Dispatch
 
-Descriptions, tags, platform and enabled addresses are published to the hub. In Allow all this includes titles of eligible running and idle chats. Background, internal, archived and unavailable chats are excluded from automatic discovery. After a daemon restart, open Switchboard on that host to resume discovery. Notes stay local. Operating instructions are provided only to authorized local agents when supported. The hub receives routing metadata and encrypted bodies. Credentials, access grants and local plaintext history are stored in the daemon’s private `plugin-data/paseo-switchboard` folder. Up to 500 non-expired records are retained locally; the screen shows the latest 100 permitted messages. Hub messages expire within seven days.
+Descriptions, tags, platform and enabled addresses are published to the hub. In Allow all this includes the activity status of eligible running and idle chats and the titles of automatically addressed chats. Background, internal, archived and unavailable chats are excluded from automatic discovery. After a daemon restart, open Switchboard on that host to resume discovery. Notes stay local. Operating instructions are provided only to authorized local agents when supported. The hub receives routing metadata and encrypted bodies. Credentials, access grants and local plaintext history are stored in the daemon’s private `plugin-data/paseo-switchboard` folder. Up to 500 non-expired records are retained locally; the screen shows the latest 100 permitted messages. Hub messages expire within seven days.
 
 Dispatch sharing requires opt-in in Dispatch and an exact Dispatch project ID in Access. In Allow all, all paired browsers with project access can receive those snapshots. Dispatch must also accept owner actions for Done and Answer. In strict mode, choose outbound browser routes for sharing and enable the actions toggle and inbound owner access for changes. Changes require full hub permissions on both devices. Only Dispatch applies a change; check the next snapshot for confirmation.

@@ -5,16 +5,17 @@ import { availableParallelism, freemem, totalmem } from "node:os";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { remote, type Permission, type Project, type Remote } from "../shared/switchboard";
-import { advertises, authorizeActor, Denied, routeAllowed, type Api } from "./access";
+import { advertises, authorizeActor, Denied, readOnly, routeAllowed, type ActiveProject, type Api } from "./access";
 import type { Event, State } from "./device.js";
-import { projectsFor } from "./projects";
+import { eligible, projectsFor } from "./projects";
 import { report } from "./log";
 import type { Session } from "./messages";
 import type { RecordEntry } from "./store";
 
-export function permit(state: State, project: Project, local: string, direction: Permission["direction"],
+export function permit(state: State, project: ActiveProject, local: string, direction: Permission["direction"],
     request: Remote): Permission | undefined {
-  if (state.self.kind !== "host" || !advertises(state.self, project.project, local) ||
+  if ((local !== "owner" && !project.agents.some(a => a.address === local)) ||
+      project.readers?.has(local) || readOnly(state.self, project.project, local) || state.self.kind !== "host" || !advertises(state.self, project.project, local) ||
       !state.peers.some(peer => peer.id === request.peer && peer.kind === "host") ||
       !routeAllowed(state, project, request, true) || !routeAllowed(state, project, request, false)) return;
   if (state.allowAll) {
@@ -44,7 +45,7 @@ function valid(session: Session, state: State, row: RecordEntry, event: Event): 
   const project = projectsFor(session.store, state).find(p => p.project === event.project);
   const request = incoming(event);
   const grant = project && request && permit(state, project, event.target, "inbound", request);
-  if (!grant || !project || state.self.id !== event.to || session.store.current.paused ||
+  if (!grant || !project || state.self.id !== event.to || state.allowAll !== session.state.allowAll || session.store.current.paused ||
       !project.agents.some(a => a.agentId === row.agentId && a.address === event.target)) {
     throw new Denied("Remote permission unavailable.");
   }
@@ -58,7 +59,7 @@ async function run(session: Session, api: Api, row: RecordEntry, event: Event): 
   const project = projects.find(p => p.project === row.project)!;
   const handle = api.agents.ref(row.agentId!);
   const agent = (await handle.refresh())?.agent;
-  if (!agent || agent.id !== row.agentId || agent.archivedAt || agent.internal || agent.background || agent.providerUnavailable ||
+  if (!agent || agent.id !== row.agentId || !eligible(agent) ||
       await authorizeActor(api, projects, agent, project) !== rule.local) throw new Denied("Agent unavailable.");
 
   const script = rule.script;

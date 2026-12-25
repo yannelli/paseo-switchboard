@@ -22,7 +22,7 @@ export function fixture(t) {
   const root = join(home, "bot");
   mkdirSync(root);
   const store = new Store(home);
-  const agent = { id: "bot-id", cwd: root };
+  const agent = { id: "bot-id", cwd: root, status: "idle" };
   const route = { peer: "browser", address: "owner" };
   const p = project.parse({ project: "atlas", roots: [root], agents: [{ address: "bot", agentId: agent.id, prompt: true }],
     inbound: [route], outbound: [route], mode: "full", tools: [], dispatch: "", actions: false });
@@ -30,7 +30,7 @@ export function fixture(t) {
   store.update({ credentials, projects: [p] });
   const base = { kind: "browser", key: "YQ==", name: "phone", platform: "test", seen: 1, online: true,
     description: "", tags: [], endpoints: [], projects: { atlas: "full" } };
-  const state = { self: { ...base, projects: { ...base.projects }, id: "host", kind: "host", endpoints: [{ project: "atlas", address: "bot", title: "Bot", capabilities: [] }] },
+  const state = { endpointReadOnly: true, self: { ...base, projects: { ...base.projects }, id: "host", kind: "host", endpoints: [{ project: "atlas", address: "bot", title: "Bot", capabilities: [] }] },
     peers: [{ ...base, id: "browser" }, { ...base, id: "other" }] };
   const packet = (seq, overrides = {}) => ({ seq, id: `id${seq}`, thread: `id${seq}`, project: "atlas", from: "browser", source: "owner",
     to: "host", target: "bot", created: Date.now(), expires: Date.now() + 60000, body: { title: "Work", text: "Question" },

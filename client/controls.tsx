@@ -60,9 +60,10 @@ export function RemoteControls({ panel, grant, peer, project }: { panel: Panel; 
   const all = panel.data.allowAll;
   const [selected, select] = useState<Permission>();
   const [sent, setSent] = useState("");
-  const rules: Permission[] = all ? peer.endpoints.filter(e => e.project === project && e.address !== "owner")
+  const rules: Permission[] = all ? peer.endpoints.filter(e => e.project === project && !e.readOnly && e.address !== "owner")
     .flatMap(e => operations.map(operation => ({ direction: "outbound" as const, local: "owner", peer: peer.id, address: e.address, operation })))
-    : grant?.permissions.filter(p => p.direction === "outbound" && p.local === "owner" && p.peer === peer.id) ?? [];
+    : grant?.permissions.filter(p => p.direction === "outbound" && p.local === "owner" && p.peer === peer.id &&
+      !peer.endpoints.some(e => e.project === project && e.address === p.address && e.readOnly)) ?? [];
   if (!rules.length || peer.projects[project] !== "full" || panel.data.self?.projects[project] !== "full") return null;
   const named = all && (selected?.operation === "start" || selected?.operation === "stop");
   const active = rules.find(r => r.address === selected?.address && r.operation === selected.operation && r.script === selected.script);

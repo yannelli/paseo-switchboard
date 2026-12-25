@@ -1,22 +1,23 @@
 import { defineAgentTool, type AgentToolContext, type PluginServerContext } from "@getpaseo/plugin/server";
 import { z } from "zod";
 import { operations, compose, entry, id, remote, reply, type Project, type Tool } from "../shared/switchboard";
-import { allowedTools, authorizeActor, Denied, routeAllowed } from "./access";
+import { agentTools, allowedTools, authorizeActor, Denied, routeAllowed } from "./access";
+import type { State } from "./device.js";
 import type { Host } from "./host";
 import { report } from "./log";
-import { projectsFor, register, routes as projectRoutes } from "./projects";
+import { openingProjects, routes as projectRoutes } from "./projects";
 import { permit } from "./remote";
 import { sshTool } from "./ssh";
 import { scope } from "./messages";
 
-function definitions(host: Host, project: Project, agentId: string, alias: string, blockedRemote: boolean, allowAll: boolean) {
+function definitions(host: Host, project: Project, agentId: string, alias: string, blockedRemote: boolean, state: State) {
   const slug = project.project;
   function tool<S extends z.ZodType>(key: Tool, description: string, input: S,
       run: (data: z.output<S>, ctx: AgentToolContext) => Promise<unknown>) {
     return defineAgentTool({ name: `switchboard_${key}`, description, input,
       async execute(data, ctx) {
         try {
-          if (ctx.agent.id !== agentId || ctx.signal?.aborted) throw new Denied("Outside this grant.");
+          if (ctx.agent.id !== agentId || ctx.agent.parentAgentId || ctx.agent.background || ctx.signal?.aborted) throw new Denied("Outside this grant.");
           return { structuredContent: await run(input.parse(data), ctx) };
         } catch (error) {
           if (!(error instanceof Denied)) report("Tool failed", error);
@@ -38,20 +39,21 @@ function definitions(host: Host, project: Project, agentId: string, alias: strin
         const endpoints = routes.flatMap((route, index) => {
           if (routes.findIndex(r => r.peer === route.peer && r.address === route.address) !== index) return [];
           const inbound = routeAllowed(session.state, p, route, true);
-          const outbound = routeAllowed(session.state, p, route, false);
+          const outbound = routeAllowed(session.state, p, { ...route, local: alias }, false);
           const peer = session.state.peers.find(peer => peer.id === route.peer);
           if (!peer || !(inbound || outbound)) return [];
           const { name, description, tags, online } = peer;
           const endpoint = peer.endpoints.find(e => e.project === slug && e.address === route.address);
-          const result = { ...route, inbound, outbound, name, description, tags, online, title: endpoint?.title, capabilities: endpoint?.capabilities };
+          const result = { ...route, inbound, outbound, name, description, tags, online, title: endpoint?.title, capabilities: endpoint?.capabilities,
+            ...(online && endpoint?.status ? { status: endpoint.status } : {}) };
           return !query || JSON.stringify(result).toLowerCase().includes(query.toLowerCase()) ? [result] : [];
         });
         const page = endpoints.slice(offset, offset + 50);
-        const controls = blockedRemote ? [] : session.state.allowAll
+        const controls = blockedRemote || !agentTools(session.state, p, alias).includes("remote") ? [] : session.state.allowAll
           ? page.filter(e => e.address !== "owner" && e.inbound && e.outbound)
               .map(({ peer, address }) => ({ peer, address, operations }))
-          : allowedTools(p).includes("remote") ? p.permissions.filter(rule =>
-            permit(session.state, p, alias, "outbound", rule) === rule) : [];
+          : p.permissions.filter(rule =>
+            permit(session.state, p, alias, "outbound", rule) === rule);
         return { project: slug, alias, controls, endpoints: page, nextOffset: offset + page.length < endpoints.length ? offset + page.length : null };
       }),
     outgoing("send", "Send a project message."), outgoing("ask", "Ask one project question."),
@@ -68,7 +70,7 @@ function definitions(host: Host, project: Project, agentId: string, alias: strin
       remote, (data, ctx) => host.send(slug, data, caller(ctx))),
     tool("reply", "Answer your latest incoming thread. Use kind=result for completed work. No forwarding.",
       reply, (data, ctx) => host.send(slug, data, caller(ctx))),
-  ].filter(t => allowedTools(project, allowAll).some(key => t.name === `switchboard_${key}`));
+  ].filter(t => agentTools(state, project, alias).some(key => t.name === `switchboard_${key}`));
 }
 
 export function attachAgents(server: PluginServerContext, host: Host): void {
@@ -91,15 +93,14 @@ export function attachAgents(server: PluginServerContext, host: Host): void {
       if (!available) return;
       const { state, check } = await host.session();
       const actor = { ...request, id: request.agentId };
-      register(host.store, state, actor);
-      const projects = projectsFor(host.store, state);
+      const projects = await openingProjects(host.store, state, paseo, actor);
       const p = projects.find(p => p.agents.some(a => a.agentId === request.agentId));
       if (!p || !allowedTools(p, state.allowAll).length || !Object.hasOwn(state.self.projects, p.project)) return;
       const alias = await authorizeActor(paseo, projects, actor, p);
       check();
-      if (state.allowAll) void host.refresh();
+      if (state.allowAll) void host.refresh(true);
       const tools = definitions(host, p, request.agentId, alias,
-        blocked.has("switchboard_remote") || blocked.has("mcp__paseo__switchboard_remote"), !!state.allowAll).filter(t =>
+        blocked.has("switchboard_remote") || blocked.has("mcp__paseo__switchboard_remote"), state).filter(t =>
         !blocked.has(t.name) && !blocked.has(`mcp__paseo__${t.name}`) && !request.tools.some(old => old.name === t.name));
       if (!tools.length) return;
       const names = tools.map(t => (provider === "pi" ? "mcp__paseo__" : "") + t.name);

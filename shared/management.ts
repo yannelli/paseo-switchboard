@@ -11,7 +11,8 @@ const command = z.discriminatedUnion("action", [
   z.strictObject({ action: z.enum(["block", "unblock"]), id, value: id }),
   z.strictObject({ action: z.literal("rename"), id, value: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9-]{0,39}$/) }),
   z.strictObject({ action: z.literal("notes"), id, value: z.string().max(4000) }),
-  z.strictObject({ action: z.literal("grant"), id, project: slug, value: z.enum(["full", "read", "off"]) }),
+  z.strictObject({ action: z.literal("grant"), id, project: slug, value: z.enum(["full", "read", "off", "inherit"]) }),
+  z.strictObject({ action: z.literal("allowlist"), project: slug, value: toggle }),
 ]);
 export type Command = z.infer<typeof command>;
 const device = z.object({
@@ -19,13 +20,14 @@ const device = z.object({
   Status: z.enum(["pending", "active", "paused", "revoked"]), Online: z.boolean(), LastSeen: z.number(),
   Notes: z.string(), Description: z.string(), Platform: z.string(), Fingerprint: z.string(),
   Push: z.boolean(), Passkey: z.boolean(), Projects: z.record(z.string(), z.enum(["full", "read"])),
+  Overrides: z.record(z.string(), z.enum(["full", "read", "off"])).nullish(),
   Blocked: z.record(z.string(), z.boolean()).nullable(),
 });
 export type Device = z.infer<typeof device>;
 export const dashboard = z.object({
   Strict: z.boolean(), Master: z.boolean().optional(), Locked: z.boolean(), URL: z.string(), Version: z.string(),
   Revision: z.number().int(), InviteExpires: z.number(), Devices: z.array(device), Audit: z.array(z.string()),
-  Projects: z.array(slug),
+  Projects: z.array(slug), Allowlists: z.record(slug, z.boolean()).optional(),
   Pending: z.number(), Delivered: z.number(), Expiring: z.number(),
 });
 export type Dashboard = z.infer<typeof dashboard>;

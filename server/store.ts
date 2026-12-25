@@ -3,7 +3,7 @@ import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync }
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { entry, profile, project, sshJob } from "../shared/switchboard";
+import { entry, profile, project, projectRules, sshJob } from "../shared/switchboard";
 import type { Credentials, Event } from "./device.js";
 
 const record = entry.extend({
@@ -11,6 +11,7 @@ const record = entry.extend({
 });
 export type RecordEntry = z.infer<typeof record>;
 const database = z.object({
+  agentRules: z.array(projectRules).max(64).default([]),
   ssh: z.array(sshJob).max(64).default([]),
   credentials: z.custom<Credentials>().nullable(), revision: z.number(), paused: z.boolean(),
   profile, projects: z.array(project), entries: z.array(record), cursor: z.number(), acks: z.array(z.string()),
@@ -19,13 +20,13 @@ const database = z.object({
 type Data = z.infer<typeof database>;
 
 export function initial(revision = 0): Data {
-  return { ssh: [], credentials: null, revision, paused: false, projects: [], entries: [], cursor: 0, acks: [], limits: [],
+  return { agentRules: [], ssh: [], credentials: null, revision, paused: false, projects: [], entries: [], cursor: 0, acks: [], limits: [],
     profile: { description: "", tags: [], notes: "", instructions: "" } };
 }
 
 export class Store {
   readonly dir: string;
-  readonly opened = new Map<string, { project: string; cwd: string; address: string; title?: string }>();
+  readonly opened = new Map<string, { project: string; address: string; title: string; status: "running" | "idle" }>();
   private readonly path: string;
   private data: Data;
 

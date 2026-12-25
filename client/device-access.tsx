@@ -2,6 +2,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import type { Dashboard, Device } from "../shared/management";
 import { slug } from "../shared/switchboard";
+import { DeviceGrant } from "./project-devices";
 import type { Manage } from "./hub";
 import { Button, Card, Field, Ink, Row, Split } from "./ui";
 
@@ -42,15 +43,9 @@ export function DeviceAccess({ hub, device: d, self, busy, manage }: {
         <Row><Button label="Save notes" disabled={busy || d.Notes === notes} onPress={() => manage({ action: "notes", id, value: notes })} /></Row>
       </Card>
       <Card title="Project access" icon="Folder">
-        <Ink muted>{hub.Strict ? "New projects start off." : "Full access unless you choose otherwise here."}</Ink>
+        <Ink muted>{hub.Strict ? "New projects start denied." : "Allow all unless a project has an allowlist or an exception."}</Ink>
         {[...names].sort().map(key => <View key={key} style={{ gap: 8 }}>
-          <Ink style={{ fontWeight: "600" }}>{key}</Ink>
-          <Row>{(["full", "read", "off"] as const).map(value => {
-            const current = d.Projects[key] ?? (hub.Projects.includes(key) ? "off" : undefined);
-            return <Button key={value} selected={current === value} icon={current === value ? "Check" : undefined} disabled={busy}
-              label={{ full: "Full", read: "Read", off: "Off" }[value]}
-              onPress={() => current !== value && manage({ action: "grant", id, project: key, value })} />;
-          })}</Row>
+          <DeviceGrant hub={hub} device={d} project={key} label={key} busy={busy} manage={manage} />
         </View>)}
         <Field label="Add project" placeholder="project-name" value={project} onChangeText={setProject} maxLength={63} />
         {!!project && !slug.safeParse(project).success && <Ink muted>Use lowercase letters, digits, hyphens or underscores.</Ink>}

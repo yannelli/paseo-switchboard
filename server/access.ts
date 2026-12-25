@@ -1,6 +1,6 @@
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { realpathSync, statSync } from "node:fs";
-import { isAbsolute, parse, relative, sep } from "node:path";
+import { isAbsolute, parse, relative, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { tools, type Project, type Route, type Tool } from "../shared/switchboard";
 import { report } from "./log";
@@ -16,7 +16,7 @@ export function contains(root: string, cwd: string): boolean {
 }
 
 function directory(path: string): string {
-  if (isAbsolute(path)) {
+  if (path && isAbsolute(path)) {
     try {
       const real = realpathSync(path);
       if (statSync(real).isDirectory()) return real;
@@ -58,20 +58,44 @@ export function validateProject(others: Project[], input: Project, allowAll = fa
   return { ...input, roots };
 }
 
-export async function authorizeActor(api: Api, projects: Project[], actor: Actor, project: Project): Promise<string> {
+export type ActiveProject = Project & { automatic?: Set<string>; readers?: Set<string> };
+
+export async function authorizeActor(api: Api, projects: Project[], actor: Actor, project: ActiveProject): Promise<string> {
   const grant = project.agents.find(a => a.agentId === actor.id);
   if (project.mode === "off" || !grant) throw new Denied("Agent not granted access.");
-  const cwd = directory(actor.cwd);
-  if (project.roots.some(root => contains(root, cwd))) return grant.address;
-  const local = projects.find(p => p.roots.some(r => contains(r, cwd)));
-  // Trust the daemon's checkout placement, never .git text, agent labels or user-supplied metadata.
-  if (!local && actor.workspaceId) {
-    const ws = await api.workspaces.ref(actor.workspaceId).refresh();
-    if (ws?.id === actor.workspaceId && ws.workspaceKind === "worktree" && !ws.archivingAt &&
-        ws.workspaceDirectory && project.roots.includes(directory(ws.projectRootPath)) &&
-        contains(directory(ws.workspaceDirectory), cwd)) return grant.address;
+  const { slug } = await placement(api, projects, actor);
+  if ((slug ?? (project.automatic?.has(actor.id) ? "general" : undefined)) !== project.project) {
+    throw new Denied("Agent outside the project folders.");
   }
-  throw new Denied("Agent outside the project folders.");
+  return grant.address;
+}
+
+// Only the daemon can establish a checkout's parent. Never infer it from a name or .git file.
+export async function placement(api: Api, projects: Project[], actor: Actor) {
+  const cwd = directory(actor.cwd);
+  if (!projects.some(p => p.roots.length)) return { cwd, slug: undefined };
+  const paths = [cwd];
+  if (projects.some(p => p.roots.some(root => contains(root, actor.cwd) && !contains(root, cwd)))) {
+    throw new Denied("Agent outside the project folders.");
+  }
+  if (actor.workspaceId) {
+    const ws = await api.workspaces.ref(actor.workspaceId).refresh().catch(error => {
+      report("Workspace unavailable", error);
+      throw new Denied("Workspace unavailable.");
+    });
+    if (!ws || ws.id !== actor.workspaceId || ws.archivingAt || !ws.projectRootPath) throw new Denied("Workspace unavailable.");
+    const root = directory(ws.projectRootPath);
+    const checkout = ws.workspaceDirectory ? directory(ws.workspaceDirectory) : root;
+    if (!contains(checkout, cwd)) throw new Denied("Workspace unavailable.");
+    if (ws.workspaceKind === "worktree") {
+      if (!ws.workspaceDirectory) throw new Denied("Worktree unavailable.");
+      paths.push(resolve(root, relative(checkout, cwd)));
+    } else if (!contains(root, cwd)) throw new Denied("Workspace unavailable.");
+  }
+  const matches = projects.flatMap(p => p.roots.filter(root => paths.some(path => contains(root, path)))
+    .map(root => ({ root, slug: p.project })));
+  if (matches.length > 1 || matches.some(m => directory(m.root) !== m.root)) throw new Denied("Check the project folders.");
+  return { cwd, slug: matches[0]?.slug };
 }
 
 export function allowedTools(project: Project, allowAll = false): readonly Tool[] {
@@ -85,8 +109,21 @@ export function allowedTools(project: Project, allowAll = false): readonly Tool[
   }
 }
 
+export function agentTools(state: State, project: ActiveProject, alias: string): readonly Tool[] {
+  const tools = allowedTools(project, state.allowAll);
+  if (!Object.hasOwn(state.self.projects, project.project) || !project.agents.some(a => a.address === alias)) return [];
+  if (state.self.projects[project.project] === "read" || project.readers?.has(alias) || readOnly(state.self, project.project, alias)) {
+    return tools.filter(key => key === "find" || key === "status");
+  }
+  return tools;
+}
+
 export function includes(routes: Route[], peer: string, address: string): boolean {
   return routes.some(route => route.peer === peer && route.address === address);
+}
+
+export function readOnly(peer: Peer, project: string, address: string): boolean {
+  return peer.endpoints.some(e => e.project === project && e.address === address && e.readOnly);
 }
 
 export function advertises(peer: Peer, project: string, address: string): boolean {
@@ -94,10 +131,11 @@ export function advertises(peer: Peer, project: string, address: string): boolea
     peer.endpoints.some(e => e.project === project && e.address === address)));
 }
 
-export function routeAllowed(state: State, p: Project, route: Route, inbound: boolean): boolean {
+export function routeAllowed(state: State, p: ActiveProject, route: Route & { local?: string }, inbound: boolean): boolean {
   const peer = state.peers.find(other => other.id === route.peer);
   return !!peer && peer.id !== state.self.id && p.mode !== "off" && Object.hasOwn(state.self.projects, p.project) &&
-    (inbound ? peer.projects[p.project] === "full" : p.mode !== "read" && state.self.projects[p.project] === "full") &&
+    (inbound ? peer.projects[p.project] === "full" && !readOnly(peer, p.project, route.address) :
+      !p.readers?.has(route.local ?? "owner") && p.mode !== "read" && state.self.projects[p.project] === "full") &&
     (state.allowAll || includes(inbound ? p.inbound : p.outbound, peer.id, route.address)) && advertises(peer, p.project, route.address);
 }
 
