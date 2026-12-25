@@ -4,7 +4,7 @@ import { Pressable, View } from "react-native";
 import { switchboardIcon } from "../shared/mark";
 import { Button, fill, Ink, row, useUI } from "./ui";
 
-const destinations = { Inbox: "Inbox", Work: "ListTodo", Network: "Network" };
+const destinations = { Inbox: "Inbox", Work: "ListTodo", Agents: "Bot", Network: "Network" };
 export type Queue = keyof typeof destinations;
 
 type Props = {
@@ -13,8 +13,8 @@ type Props = {
 
 export function Navigation({ queue, go, count, compose, disabled }: Props) {
   const { tone, meta, compact, gutter, split } = useUI();
-  return <View style={{ ...row, paddingHorizontal: gutter, justifyContent: compact ? "space-between" : "flex-start",
-    minHeight: compact ? 68 : 56, gap: compact ? 8 : 24, borderColor: tone.divider,
+  return <View style={{ ...row, paddingHorizontal: split ? 12 : gutter, justifyContent: "space-between",
+    minHeight: compact ? 68 : 56, gap: compact ? 4 : 8, borderColor: tone.divider,
     borderTopWidth: compact ? 1 : 0, borderBottomWidth: !compact && !split ? 1 : 0 }}>
     {(Object.keys(destinations) as Queue[]).map(key => {
       const active = queue === key;
@@ -22,11 +22,11 @@ export function Navigation({ queue, go, count, compose, disabled }: Props) {
       return <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: active }}
         accessibilityLabel={key} onPress={() => go(key)} style={({ pressed }) => ({
           flexDirection: compact ? "column" : "row", alignItems: "center", justifyContent: "center",
-          minHeight: 44, minWidth: 48, gap: compact ? 4 : 8, opacity: pressed ? 0.65 : 1,
+          minHeight: 44, minWidth: 44, gap: compact ? 4 : 6, opacity: pressed ? 0.65 : 1,
         })}>
         <Icon name={destinations[key]} size={compact ? 20 : 18} color={active && compact ? tone.accent : color} />
         <Ink style={{ color, fontSize: compact ? meta : 15, fontWeight: active ? "600" : "500" }}>{key}</Ink>
-        {!compact && key === "Inbox" && count > 0 && <Ink style={{ fontSize: meta, color, fontWeight: "600", textAlign: "center",
+        {!compact && !split && key === "Inbox" && count > 0 && <Ink style={{ fontSize: meta, color, fontWeight: "600", textAlign: "center",
           backgroundColor: tone.field, minWidth: 20, paddingHorizontal: 4, lineHeight: 20, borderRadius: 6 }}>{count}</Ink>}
       </Pressable>;
     })}

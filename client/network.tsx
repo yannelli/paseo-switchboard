@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import type { Route } from "../shared/switchboard";
+import { RemoteControls } from "./controls";
 import { Button, Card, Field, Ink, Presence, Row, Split, type Panel } from "./ui";
 
 export type Target = Route & { project: string };
@@ -48,7 +49,8 @@ export function Connection({ data, save, busy }: Panel) {
   </Card>;
 }
 
-export function Network({ data, project: filter, compose }: Panel & { project: string; compose: (target: Target) => void }) {
+export function Network(panel: Panel & { project: string; compose: (target: Target) => void }) {
+  const { data, project: filter, compose } = panel;
   const peers = data.peers.filter(peer => !filter || Object.hasOwn(peer.projects, filter));
   return <Split>
     {!peers.length && <Card title="No shared devices" icon="Network"><Ink>Grant this host and another device the same project in the hub console.</Ink></Card>}
@@ -65,6 +67,7 @@ export function Network({ data, project: filter, compose }: Panel & { project: s
           <Row>{[...aliases].map(address => <Button key={address} label={address} icon="Send" disabled={data.paused ||
             data.self?.projects[project] !== "full" || !grant?.outbound.some(r => r.peer === peer.id && r.address === address)}
             onPress={() => compose({ project, peer: peer.id, address })} />)}</Row>
+          {grant && <RemoteControls key={data.revision} panel={panel} grant={grant} peer={peer} />}
         </View>;
       })}
     </Card>)}

@@ -70,7 +70,7 @@ function Workspace({ panel, clear }: { panel: Panel; clear: () => void }) {
   const projects = Object.keys(data.self?.projects ?? {}).sort();
   const project = projects.includes(filter) ? filter : "";
   const routes = targets(data, project);
-  const groups = inbox(data, project, search ?? "", queue === "Work");
+  const groups = inbox(data, project, search ?? "", queue === "Work", queue === "Agents");
   const threads = groups.flatMap(g => g.threads);
   const network = queue === "Network";
   const selected = threads.find(t => t.id === id) ?? (split ? threads[0] : undefined);

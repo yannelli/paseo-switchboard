@@ -1,11 +1,13 @@
 import { defineAgentTool, type AgentToolContext, type PluginServerContext } from "@getpaseo/plugin/server";
 import { z } from "zod";
-import { compose, entry, id, reply, type Project, type Tool } from "../shared/switchboard";
+import { compose, entry, id, remote, reply, type Project, type Tool } from "../shared/switchboard";
 import { allowedTools, authorizeActor, Denied, routeAllowed } from "./access";
 import type { Host } from "./host";
+import { report } from "./log";
+import { permit } from "./remote";
 import { scope } from "./messages";
 
-function definitions(host: Host, project: Project, agentId: string, alias: string) {
+function definitions(host: Host, project: Project, agentId: string, alias: string, blockedRemote: boolean) {
   const slug = project.project;
   function tool<S extends z.ZodType>(key: Tool, description: string, input: S,
       run: (data: z.output<S>, ctx: AgentToolContext) => Promise<unknown>) {
@@ -15,7 +17,7 @@ function definitions(host: Host, project: Project, agentId: string, alias: strin
           if (ctx.agent.id !== agentId || ctx.signal?.aborted) throw new Denied("Outside this grant.");
           return { structuredContent: await run(input.parse(data), ctx) };
         } catch (error) {
-          if (!(error instanceof Denied)) console.error("Switchboard tool failed", error);
+          if (!(error instanceof Denied)) report("Tool failed", error);
           return { isError: true, text: error instanceof Denied ? error.message : "Operation unconfirmed. Check Switchboard." };
         }
       } });
@@ -41,7 +43,9 @@ function definitions(host: Host, project: Project, agentId: string, alias: strin
           const result = { ...route, inbound, outbound, name, description, tags, online, title: endpoint?.title, capabilities: endpoint?.capabilities };
           return !query || JSON.stringify(result).toLowerCase().includes(query.toLowerCase()) ? [result] : [];
         });
-        return { project: slug, alias, endpoints: endpoints.slice(0, 50) };
+        const controls = allowedTools(p).includes("remote") && !blockedRemote ? p.permissions.filter(rule =>
+          permit(session.state, p, alias, "outbound", rule) === rule) : [];
+        return { project: slug, alias, controls, endpoints: endpoints.slice(0, 50) };
       }),
     outgoing("send", "Send a project message."), outgoing("ask", "Ask one project question."),
     outgoing("delegate", "Request scoped work. This does not grant access or confirm execution."),
@@ -53,6 +57,8 @@ function definitions(host: Host, project: Project, agentId: string, alias: strin
           (!thread || e.thread === thread) && e.expires > Date.now() && routeAllowed(session.state, p, e, e.incoming));
         return { entries: entries.slice(-12).map(e => entry.parse(e)) };
       }),
+    tool("remote", "Request one granted host operation from switchboard_find. Start/stop use the exact named Paseo script. Check switchboard_status for results. Never retry an unconfirmed action automatically.",
+      remote, (data, ctx) => host.send(slug, data, caller(ctx))),
     tool("reply", "Answer your latest incoming thread. Use kind=result for completed work. No forwarding.",
       reply, (data, ctx) => host.send(slug, data, caller(ctx))),
   ].filter(t => allowedTools(project).some(key => t.name === `switchboard_${key}`));
@@ -78,7 +84,8 @@ export function attachAgents(server: PluginServerContext, host: Host): void {
         for (const name of policy?.disabledTools ?? []) blocked.add(name);
       }
       if (!available || host.store.current.paused || !host.store.current.projects.includes(p)) return;
-      const tools = definitions(host, p, request.agentId, alias).filter(t =>
+      const tools = definitions(host, p, request.agentId, alias,
+        blocked.has("switchboard_remote") || blocked.has("mcp__paseo__switchboard_remote")).filter(t =>
         !blocked.has(t.name) && !blocked.has(`mcp__paseo__${t.name}`) && !request.tools.some(old => old.name === t.name));
       if (!tools.length) return;
       const names = tools.map(t => (provider === "pi" ? "mcp__paseo__" : "") + t.name);
@@ -89,7 +96,7 @@ export function attachAgents(server: PluginServerContext, host: Host): void {
       return { ...request, tools: [...request.tools, ...tools], ...(capabilities.appendSystemPrompt
         ? { appendSystemPrompt: [...(request.appendSystemPrompt ?? []), prompt] } : {}) };
     } catch (error) {
-      console.error("Switchboard tools unavailable", error);
+      report("Tools unavailable", error);
     }
   });
 }

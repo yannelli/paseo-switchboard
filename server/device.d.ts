@@ -1,4 +1,4 @@
-export type Kind='message'|'ask'|'delegate'|'reply'|'result'|'error'|'dispatch'|'decision'|'action'|'read'|'handled';
+export type Kind='message'|'ask'|'delegate'|'reply'|'result'|'error'|'dispatch'|'decision'|'action'|'read'|'handled'|'observe'|'remote'|'remote-result'|'invalid';
 export type Credentials={url:string,id:string,token:string,privateKey:import("node:crypto").webcrypto.JsonWebKey,key:string,name:string,kind:'host'|'browser'}
 export type Body={title:string,text:string,itemId?:string,revision?:number,actions?:boolean,status?:string,owner?:string,url?:string,history?:string[],action?:'done'|'answer',note?:string,ref?:string}
 export type Endpoint={project:string,address:string,title:string,capabilities:string[]}

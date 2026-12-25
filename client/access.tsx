@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useContext, useState } from "react";
 import { View } from "react-native";
 import { modes, project, tools, type Peer, type Project, type Route } from "../shared/switchboard";
+import { Permissions } from "./controls";
 import { Button, Card, Field, Host, Ink, Row, Split, Toggle, type Panel } from "./ui";
 
 function Agents({ choose }: { choose: (id: string, cwd: string) => void }) {
@@ -47,11 +48,20 @@ function Routes({ peers, draft, patch }: { peers: Peer[]; draft: Project; patch:
 
 function Editor({ data, save, busy, slug, close }: Panel & { slug: string; close: () => void }) {
   const saved = data.projects.find(p => p.project === slug);
-  const [draft, set] = useState<Project>(saved ?? { project: slug, roots: [], mode: "off", tools: [], agents: [], inbound: [], outbound: [], dispatch: "", actions: false });
+  const [draft, set] = useState<Project>(saved ?? { project: slug, roots: [], mode: "off", tools: [], agents: [], inbound: [], outbound: [], permissions: [], observers: [], dispatch: "", actions: false });
   const [roots, setRoots] = useState(draft.roots.join("\n"));
   const [select, setSelect] = useState(-1);
   const [remove, setRemove] = useState(false);
-  const patch = (value: Partial<Project>) => set({ ...draft, ...value });
+  const patch = (value: Partial<Project>) => {
+    const next = { ...draft, ...value };
+    next.observers = next.observers.filter(id => next.outbound.some(r => r.peer === id && r.address === "owner"));
+    next.permissions = next.permissions.filter(p =>
+      [next.inbound, next.outbound].every(routes => routes.some(r => r.peer === p.peer && r.address === p.address)) &&
+      (p.local === "owner" || next.agents.some(a => a.address === p.local &&
+        draft.agents.some(old => old.address === p.local && old.agentId === a.agentId))));
+    if (next.project !== draft.project) { next.permissions = []; next.observers = []; }
+    set(next);
+  };
   const validation = project.safeParse({ ...draft, roots: roots.split("\n").map(path => path.trim()).filter(Boolean) });
   return <View style={{ gap: 16 }}>
     <Row><Button label="Back" icon="ChevronLeft" onPress={close} /><Ink title>{slug || "New project"}</Ink></Row>
@@ -65,7 +75,7 @@ function Editor({ data, save, busy, slug, close }: Panel & { slug: string; close
           onPress={() => patch({ mode })} />)}</Row>
         <Ink muted>{{ off: "No messaging, tools or Dispatch sync.", read: "Receive only. Agents can find and check status. No prompts.",
           custom: "Select agent tools below. Messaging and Dispatch use their own route grants.",
-          full: "All six agent tools. Routes and prompts still need separate grants." }[draft.mode]}</Ink>
+          full: "Messaging tools enabled. Remote controls and prompts need separate grants." }[draft.mode]}</Ink>
         {draft.mode === "custom" && <Row>{tools.map(tool => <Toggle key={tool} label={tool} value={draft.tools.includes(tool)}
           set={yes => patch({ tools: yes ? [...draft.tools, tool] : draft.tools.filter(t => t !== tool) })} />)}</Row>}
       </Card>
@@ -95,6 +105,17 @@ function Editor({ data, save, busy, slug, close }: Panel & { slug: string; close
         <Ink muted>Leave blank to disable. Sync requires Dispatch opt-in and an outbound browser owner route. Actions also require inbound access and full hub grants.</Ink>
         <Field label="Dispatch project ID" value={draft.dispatch} onChangeText={dispatch => patch({ dispatch, actions: false })} />
         {!!draft.dispatch && <Toggle label="Allow done and answer" value={draft.actions} set={actions => patch({ actions })} />}
+      </Card>
+    </Split>
+    <Split>
+      <Permissions draft={draft} peers={data.peers} patch={patch} />
+      <Card title="Agent threads" icon="MessagesSquare">
+        <Ink muted>Send future outgoing agent messages to selected browsers. Enable on both hosts for both sides. No private Paseo chat history is shared.</Ink>
+        {!draft.observers.length && <Ink muted>Off. Add an outbound browser route to share.</Ink>}
+        {Array.from(new Set([...draft.observers, ...draft.outbound.filter(r => r.address === "owner" &&
+          data.peers.some(p => p.kind === "browser" && p.id === r.peer)).map(r => r.peer)])).map(id =>
+          <Toggle key={id} label={data.peers.find(p => p.id === id)?.name ?? "Unavailable"} value={draft.observers.includes(id)}
+            set={yes => patch({ observers: yes ? [...draft.observers, id] : draft.observers.filter(o => o !== id) })} />)}
       </Card>
     </Split>
     {!validation.success && <Ink muted>Enter a project slug, folder and IDs for any agents. Use lowercase letters, numbers, hyphens and underscores for slugs and aliases. The owner alias is reserved.</Ink>}

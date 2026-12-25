@@ -41,11 +41,13 @@ function category(row: Entry): string {
   return "Messages";
 }
 
-export function inbox(data: View, project: string, search: string, work: boolean) {
+export function inbox(data: View, project: string, search: string, work: boolean, agents = false) {
   const groups = new Map<string, Entry[]>();
   const terms = search.toLowerCase().trim().split(/\s+/);
   for (const e of data.entries) {
     if (project && project !== e.project) continue;
+    const betweenAgents = e.local !== "owner" && e.address !== "owner" && !["remote", "remote-result"].includes(e.kind);
+    if (betweenAgents !== agents) continue;
     const id = JSON.stringify([e.project, e.peer, e.address, e.local, e.thread]);
     const history = groups.get(id) ?? [];
     history.push(e);
@@ -53,12 +55,12 @@ export function inbox(data: View, project: string, search: string, work: boolean
   }
   const threads: Thread[] = [];
   for (const [id, rows] of groups) {
-    if (work && !rows.some(r => ["ask", "delegate", "action", "result"].includes(r.kind))) continue;
+    if (work && !rows.some(r => ["ask", "delegate", "action", "result", "remote", "remote-result"].includes(r.kind))) continue;
     const latest = rows[rows.length - 1];
     const remote = data.peers.find(p => p.id === latest.peer);
     if (!remote) continue;
     const peer = address(remote.name, latest.address);
-    const text = [peer, latest.project, latest.local, ...rows.flatMap(r => [r.title, r.text, r.kind])].join(" ").toLowerCase();
+    const text = [peer, data.self?.name ?? "", latest.project, latest.local, ...rows.flatMap(r => [r.title, r.text, r.kind])].join(" ").toLowerCase();
     if (!terms.every(t => text.includes(t))) continue;
     threads.push({ id, rows, latest, peer, subject: rows[0].title || "Conversation", section: category(latest) });
   }

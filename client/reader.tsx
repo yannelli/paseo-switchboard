@@ -41,6 +41,9 @@ export function Conversation({ panel, thread, back, pin }: Props & { thread: Thr
     <Ink title style={{ fontSize: compact ? 26 : 32, lineHeight: compact ? 32 : 40,
       letterSpacing: -0.9, marginTop: 24 }}>{subject}</Ink>
     <Ink muted style={{ fontSize: 14, marginTop: 12 }}>{mark.label}  ·  {age(latest.created)}</Ink>
+    {latest.local !== "owner" && latest.address !== "owner" && <Ink muted style={{ marginTop: 8 }}>
+      {latest.local}@{panel.data.self?.name} ↔ {peer}
+    </Ink>}
     <View style={{ gap: 16, marginVertical: compact ? 24 : 32 }}>
       {rows.map(e => <View key={e.id} style={{ gap: 8, backgroundColor: e.incoming ? tone.subtle : "transparent",
         borderRadius: 12, padding: e.incoming ? 16 : 0 }}>

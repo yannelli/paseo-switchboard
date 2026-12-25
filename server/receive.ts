@@ -2,6 +2,8 @@ import type { Project } from "../shared/switchboard";
 import { Denied, dispatchState, routeAllowed, type Api } from "./access";
 import { dispatchAction, syncDispatch } from "./dispatch";
 import type { Event } from "./device.js";
+import { report } from "./log";
+import { executeRemote } from "./remote";
 import { ingest, prompt, type Session } from "./messages";
 
 function mappings(projects: Project[]): Record<string, string> {
@@ -24,7 +26,7 @@ async function applyAction(session: Session, event: Event): Promise<void> {
     await dispatchAction(event, mappings([project]));
   } catch (error) {
     check();
-    console.error("Switchboard Dispatch action failed", error);
+    report("Dispatch action failed", error);
     store.setStatus(event.id, "Failed");
     await client.send({ project: event.project, to: event.from, thread: event.thread, source: "owner", target: "owner",
       kind: "error", body: { title: "Action not confirmed", text: "Check the source item and permissions before retrying." } });
@@ -67,13 +69,17 @@ export async function receive(session: Session, api?: Api): Promise<string> {
   let warning = "";
   for (const row of store.current.entries) {
     check();
+    if (row.remote) {
+      if (api) await executeRemote(session, api, row);
+      continue;
+    }
     if (row.action) await applyAction(session, row.action);
     if (!api || row.status !== "Waiting for Paseo") continue;
     try {
       await prompt(session, api, row);
     } catch (error) {
       check();
-      console.error("Switchboard prompt not confirmed", error);
+      report("Prompt not confirmed", error);
       if (error instanceof Denied) store.setStatus(row.id, "Blocked");
       warning = "Check the recipient and its project access.";
     }

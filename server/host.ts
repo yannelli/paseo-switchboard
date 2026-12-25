@@ -1,7 +1,8 @@
 import { platform } from "node:os";
-import { view, type Change, type Compose, type Reply, type View } from "../shared/switchboard";
+import { view, type Change, type Compose, type Remote, type Reply, type View } from "../shared/switchboard";
 import { Denied, routeAllowed, validateProject, type Api } from "./access";
 import { connect, fingerprint, pair, type Profile, type State } from "./device.js";
+import { report } from "./log";
 import { transmit, type Caller, type Client, type Session } from "./messages";
 import { receive } from "./receive";
 import { initial, Store } from "./store";
@@ -87,7 +88,7 @@ export class Host {
     this.published = this.warning = "";
     this.status = code === 409 ? "Awaiting approval" : code === 403 ? "Hub paused" : code === 423 ? "Locked" :
       code === 503 ? "Hub lockdown" : "Reconnecting";
-    if (code !== 409) console.error("Switchboard sync failed", error);
+    if (code !== 409) report("Sync failed", error);
   }
 
   async session(): Promise<Session> {
@@ -135,7 +136,7 @@ export class Host {
     } catch (error) {
       if (!session || revision !== this.store.current.revision || client !== this.client) return;
       if (this.state === session.state && !(error as { status?: number })?.status) {
-        console.error("Switchboard refresh incomplete", error);
+        report("Refresh incomplete", error);
         this.warning = "Sync incomplete. Check the hub and Dispatch connection.";
       } else this.failure(error);
     }
@@ -153,7 +154,7 @@ export class Host {
     return this.running;
   }
 
-  async send(project: string, input: Compose | Reply, caller?: Caller) {
+  async send(project: string, input: Compose | Reply | Remote, caller?: Caller) {
     if (this.sending) throw new Denied("Another message is sending. Retry shortly.");
     this.sending = true;
     const client = this.client;
@@ -183,12 +184,12 @@ export class Host {
       return this.refresh();
     }
     if (!data.credentials) throw new Denied("Pair this host first.");
-    if (change.action === "send" || change.action === "reply") {
+    if (change.action === "remote" || change.action === "send" || change.action === "reply") {
       await this.send(change.project, change);
       return;
     }
     if (change.action === "pause") {
-      this.store.update({ revision: next, paused: change.paused });
+      this.store.update({ revision: next, paused: change.paused, entries: data.entries.filter(e => !e.remote) });
       this.unwatch?.();
       this.unwatch = undefined;
       this.published = "";
@@ -204,7 +205,7 @@ export class Host {
       const slug = change.action === "remove" ? change.project : change.project.project;
       const projects = data.projects.filter(p => p.project !== slug);
       if (change.action === "project") projects.push(validateProject(projects, change.project));
-      const entries = change.action === "remove" ? data.entries.filter(e => e.project !== slug) : data.entries;
+      const entries = data.entries.filter(e => e.project !== slug || (change.action !== "remove" && !e.remote));
       this.store.update({ revision: next, projects, entries });
     }
     void this.refresh();
@@ -215,7 +216,7 @@ export class Host {
     try {
       await this.apply(revision, change);
     } catch (reason) {
-      if (!(reason instanceof Denied)) console.error("Switchboard change failed", reason);
+      if (!(reason instanceof Denied)) report("Change failed", reason);
       error = reason instanceof Denied ? reason.message : change.action === "pair" ? "Check the hub URL, name and code." :
         "Change unconfirmed. Refresh before retrying.";
     }

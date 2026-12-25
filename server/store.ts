@@ -7,7 +7,7 @@ import { entry, profile, project } from "../shared/switchboard";
 import type { Credentials, Event } from "./device.js";
 
 const record = entry.extend({
-  agentId: z.string().nullable(), seq: z.number(), action: z.custom<Event>().optional(),
+  agentId: z.string().nullable(), seq: z.number(), remote: z.custom<Event>().optional(), action: z.custom<Event>().optional(),
 });
 export type RecordEntry = z.infer<typeof record>;
 const database = z.object({
@@ -65,6 +65,6 @@ export class Store {
   }
 
   setStatus(id: string, status: RecordEntry["status"]): void {
-    this.update({ entries: this.data.entries.map(e => e.id === id ? { ...e, status, action: undefined } : e) });
+    this.update({ entries: this.data.entries.map(e => e.id === id ? { ...e, status, action: undefined, remote: undefined } : e) });
   }
 }

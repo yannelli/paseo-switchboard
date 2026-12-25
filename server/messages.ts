@@ -1,6 +1,8 @@
-import type { Compose, Entry, Project, Reply, Tool } from "../shared/switchboard";
+import { operationNames, type Compose, type Entry, type Project, type Remote, type Reply, type Tool } from "../shared/switchboard";
 import { advertises, allowedTools, authorizeActor, Denied, routeAllowed, type Actor, type Api } from "./access";
 import type { connect, Event, State } from "./device.js";
+import { share } from "./observe";
+import { accepts, permit } from "./remote";
 import type { RecordEntry, Store } from "./store";
 
 export type Client = ReturnType<typeof connect>;
@@ -18,7 +20,7 @@ function matchesThread(entries: RecordEntry[], row: RecordEntry): boolean {
   if (starts.includes(row.kind)) return row.thread === row.id && !history.length;
   const last = history.at(-1);
   return responses.includes(row.kind) && history.length < 12 && !!last && last.incoming !== row.incoming &&
-    last.agentId === row.agentId && sameRoute(last, row) && !["result", "error", "action"].includes(last.kind);
+    last.agentId === row.agentId && sameRoute(last, row) && !["result", "error", "action", "remote", "remote-result"].includes(last.kind);
 }
 
 function record(event: Event, incoming: boolean, agentId: string | null): RecordEntry {
@@ -53,7 +55,18 @@ export function ingest({ store, state, check }: Session, events: Event[]): void 
     if (alias !== "owner" && !local) continue;
     const row = record(event, incoming, local?.agentId ?? null);
     if (!routeAllowed(state, p, row, incoming)) continue;
-    if (incoming && event.kind === "action") {
+    if (event.kind === "remote") {
+      if (!incoming || !local || !accepts(state, p, event)) continue;
+      row.title = operationNames[event.body.ref as Remote["operation"]];
+      row.text = event.body.owner || "Remote request";
+      row.remote = event;
+      row.status = "Waiting for Paseo";
+    } else if (event.kind === "remote-result") {
+      if (!incoming) continue;
+      const request = entries.find(e => e.id === row.thread && e.kind === "remote" && !e.incoming);
+      if (!request || request.agentId !== row.agentId || !sameRoute(request, row) ||
+          !routeAllowed(state, p, request, false) || entries.some(e => e.thread === row.thread && e.kind === "remote-result")) continue;
+    } else if (incoming && event.kind === "action") {
       if (alias !== "owner" || row.address !== "owner" || !state.peers.some(peer => peer.id === row.peer && peer.kind === "browser")) continue;
       row.action = event;
     } else if (!incoming && ["decision", "dispatch"].includes(event.kind)) {
@@ -78,9 +91,9 @@ export async function scope(session: Session, slug: string, tool: Tool, caller?:
   return p;
 }
 
-export async function transmit(session: Session, slug: string, input: Compose | Reply, caller?: Caller) {
+export async function transmit(session: Session, slug: string, input: Compose | Reply | Remote, caller?: Caller) {
   const { state, store, client, check } = session;
-  const tool = "thread" in input ? "reply" : input.kind === "message" ? "send" : input.kind;
+  const tool = "operation" in input ? "remote" : "thread" in input ? "reply" : input.kind === "message" ? "send" : input.kind;
   const p = await scope(session, slug, tool, caller);
   check();
   const { entries, limits } = store.current;
@@ -93,17 +106,21 @@ export async function transmit(session: Session, slug: string, input: Compose | 
       !matchesThread(entries, { ...prior, incoming: false, kind: input.kind }))) throw new Denied("No open reply on this thread.");
   const route = reply ? prior! : input;
   if (!advertises(state.self, slug, source) || !routeAllowed(state, p, route, false)) throw new Denied("Route not allowed.");
+  if ("operation" in input && !permit(state, p, source, "outbound", input)) throw new Denied("Remote control not granted.");
   if (agentId) {
     if (limits.filter(l => !l.inbound && l.agentId === agentId && l.at > Date.now() - 3600000).length >= 30) {
       throw new Denied("Hourly send limit reached.");
     }
     store.update({ limits: [...limits, { agentId, at: Date.now(), inbound: false, thread: prior?.thread ?? "" }] });
   }
-  const event = await client.send({ project: slug, source, target: route.address, to: route.peer, kind: input.kind,
-    thread: prior?.thread, body: { title: reply ? prior!.title : input.title, text: input.text } });
+  const event = await client.send({ project: slug, source, target: route.address, to: route.peer,
+    kind: "operation" in input ? "remote" : input.kind,
+    thread: prior?.thread, body: "operation" in input ? { title: operationNames[input.operation], text: input.script || "Remote request",
+      ref: input.operation, owner: input.script, revision: Date.now() + 120_000 } : { title: reply ? prior!.title : input.title, text: input.text } });
   check();
   const row = record(event, false, agentId);
   if (!store.current.entries.some(e => e.id === event.id)) store.update({ entries: [...store.current.entries, row] });
+  await share(session, p, event);
   return { thread: event.thread, id: event.id, status: row.status };
 }
 

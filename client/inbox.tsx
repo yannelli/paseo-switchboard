@@ -10,6 +10,8 @@ export function symbol(kind: string, tone: ReturnType<typeof useUI>["tone"]) {
     case "ask": return { icon: "CircleHelp", label: "Question", color: tone.amber };
     case "delegate": return { icon: "ListTodo", label: "Request", color: tone.review };
     case "error": return { icon: "AlertTriangle", label: "Error", color: tone.red };
+    case "remote": return { icon: "SlidersHorizontal", label: "Remote request", color: tone.review };
+    case "remote-result":
     case "result": return { icon: "CheckCheck", label: "Result", color: tone.paper === "#FFFFFF" ? "#087C77" : "#55D0BA" };
     case "action": return { icon: "ClipboardCheck", label: "Dispatch", color: tone.review };
     case "reply": return { icon: "Reply", label: "Reply", color: tone.muted };
@@ -53,7 +55,7 @@ function QueueRow({ thread, selected, last, choose }: {
       <View style={{ ...row, gap: 8 }}>
         {mark.color !== tone.muted && <Ink style={{ fontSize: meta, fontWeight: "600", color: mark.color }}>{mark.label}</Ink>}
         {mark.color !== tone.muted && <Ink muted>·</Ink>}
-        <Ink muted lines={1}>{peer}  ·  {latest.project}</Ink>
+        <Ink muted lines={1}>{latest.local !== "owner" ? latest.local + " ↔ " : ""}{peer}  ·  {latest.project}</Ink>
       </View>
     </View>
   </Pressable>;

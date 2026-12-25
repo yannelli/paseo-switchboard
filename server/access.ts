@@ -3,6 +3,7 @@ import { realpathSync, statSync } from "node:fs";
 import { isAbsolute, parse, relative, sep } from "node:path";
 import { homedir } from "node:os";
 import { tools, type Project, type Route, type Tool } from "../shared/switchboard";
+import { report } from "./log";
 import type { Peer, State } from "./device.js";
 
 export type Api = PluginHandlerContext["paseo"];
@@ -20,7 +21,7 @@ function directory(path: string): string {
       const real = realpathSync(path);
       if (statSync(real).isDirectory()) return real;
     } catch (error) {
-      console.error("Switchboard folder unavailable", error);
+      report("Folder unavailable", error);
     }
   }
   throw new Denied("Choose an existing absolute project folder.");
@@ -41,6 +42,16 @@ export function validateProject(others: Project[], input: Project): Project {
     aliases.add(agent.address);
     ids.add(agent.agentId);
   }
+  for (const rule of input.permissions) {
+    if ((rule.local !== "owner" && !aliases.has(rule.local)) ||
+        (rule.direction === "inbound" ? rule.local : rule.address) === "owner" ||
+        !includes(input.inbound, rule.peer, rule.address) || !includes(input.outbound, rule.peer, rule.address)) {
+      throw new Denied("Remote controls need a local endpoint and a two-way route to a host agent.");
+    }
+    if (["start", "stop"].includes(rule.operation) !== !!rule.script) throw new Denied("Specify a name only for script controls.");
+  }
+  if (new Set(input.observers).size !== input.observers.length ||
+      input.observers.some(peer => !includes(input.outbound, peer, "owner"))) throw new Denied("Sharing needs an outbound browser route.");
   if (input.dispatch && others.some(p => p.dispatch === input.dispatch)) throw new Denied("Dispatch project already mapped.");
   if (input.actions && !input.dispatch) throw new Denied("Enter the Dispatch project ID first.");
   if (others.length >= 32 || ids.size + others.length + 1 > 256) throw new Denied("Too many endpoints.");
@@ -65,7 +76,8 @@ export async function authorizeActor(api: Api, projects: Project[], actor: Actor
 
 export function allowedTools(project: Project): readonly Tool[] {
   switch (project.mode) {
-    case "full": return tools;
+    case "full": return project.permissions.some(p => p.direction === "outbound" && p.local !== "owner")
+      ? tools : tools.filter(key => key !== "remote");
     case "read": return ["find", "status"];
     case "custom": return project.tools;
     case "off": return [];

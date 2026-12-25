@@ -1,7 +1,7 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 
-export const tools = ["find", "send", "ask", "delegate", "status", "reply"] as const;
+export const tools = ["find", "send", "ask", "delegate", "status", "reply", "remote"] as const;
 export type Tool = typeof tools[number];
 export const modes = ["off", "read", "custom", "full"] as const;
 export const slug = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,62}$/);
@@ -9,11 +9,27 @@ export const id = z.string().trim().min(1).max(256);
 export const content = z.string().trim().min(1).max(5000);
 export const title = z.string().trim().min(1).max(120);
 export const destination = z.strictObject({ peer: id, address: slug });
+export const operations = ["capacity", "status", "reload", "start", "stop"] as const;
+const script = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$/);
+export const remote = destination.extend({
+  operation: z.enum(operations), script: script.optional(),
+});
+export type Remote = z.infer<typeof remote>;
+const permission = remote.extend({
+  local: slug, direction: z.enum(["inbound", "outbound"]),
+});
+export type Permission = z.infer<typeof permission>;
+export const operationNames = {
+  capacity: "Check resources", status: "Agent status", reload: "Reload idle agent",
+  start: "Start script", stop: "Stop script",
+};
 const agent = z.strictObject({ address: slug.refine(value => value !== "owner"), agentId: id, prompt: z.boolean() });
 export const project = z.strictObject({
   project: slug, roots: z.array(z.string().trim().min(1).max(4096)).min(1).max(24),
-  mode: z.enum(modes), tools: z.array(z.enum(tools)).max(6), agents: z.array(agent).max(32),
+  mode: z.enum(modes), tools: z.array(z.enum(tools)).max(tools.length), agents: z.array(agent).max(32),
   inbound: z.array(destination).max(256), outbound: z.array(destination).max(256),
+  permissions: z.array(permission).max(128).default([]),
+  observers: z.array(id).max(8).default([]),
   dispatch: z.string().trim().max(128), actions: z.boolean(),
 });
 export type Project = z.infer<typeof project>;
@@ -55,6 +71,7 @@ const change = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("profile"), profile }),
   z.strictObject({ action: z.literal("project"), project }),
   z.strictObject({ action: z.literal("remove"), project: slug }),
+  remote.extend({ action: z.literal("remote"), project: slug }),
   compose.extend({ action: z.literal("send"), project: slug }),
   reply.extend({ action: z.literal("reply"), project: slug }),
 ]);
