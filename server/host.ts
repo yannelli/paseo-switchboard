@@ -1,7 +1,7 @@
-import { platform } from "node:os";
+import { publishRoster, clearActivity } from "./roster";
 import { view, type Change, type Compose, type Remote, type Reply, type View } from "../shared/switchboard";
 import { Denied, routeAllowed, validateProject, type Api } from "./access";
-import { connect, fingerprint, pair, type Profile, type State } from "./device.js";
+import { connect, fingerprint, pair, type State } from "./device.js";
 import type { Request } from "../shared/management";
 import { manage, pairedClient, readHub } from "./management";
 import { discover, projectsFor } from "./projects";
@@ -9,22 +9,6 @@ import { report } from "./log";
 import { transmit, type Caller, type Client, type Session } from "./messages";
 import { receive } from "./receive";
 import { initial, Store } from "./store";
-
-function publishable(store: Store, state: State): Profile {
-  const { profile: { description, tags }, paused } = store.current;
-  const endpoints = projectsFor(store, state).flatMap(p => {
-    if (paused || p.mode === "off" || state.excluded?.includes(p.project) ||
-        (!state.allowAll && !Object.hasOwn(state.self.projects, p.project))) return [];
-    if (state.allowAll && !p.agents.length && p.project !== "general" &&
-        !store.current.projects.some(saved => saved.project === p.project)) return [];
-    return [{address: "owner", agentId: ""}, ...p.agents].map(({address, agentId}) => ({
-      project: p.project, address, title: address === "owner" ? "Inbox" :
-        (state.allowAll && store.opened.get(agentId)?.title) || address,
-      capabilities: ["message", "ask", "delegate", "reply"],
-    }));
-  });
-  return { description, tags, platform: platform(), endpoints };
-}
 
 export class Host {
   private api?: Api;
@@ -34,7 +18,6 @@ export class Host {
   private unwatch?: () => void;
   private status = "Not paired";
   private warning = "";
-  private published = "";
   private nextDiscovery = 0;
   private running?: Promise<void>;
   private again = false;
@@ -50,7 +33,7 @@ export class Host {
       this.status = "Connecting";
       void this.refresh();
     }
-    this.timer = setInterval(() => { void this.refresh(); }, 15000);
+    this.timer = setInterval(() => { void this.refresh(true); }, 15000);
   }
 
   stop(): void {
@@ -73,7 +56,7 @@ export class Host {
     this.store.update(initial(this.store.current.revision + 1));
     this.unwatch?.();
     this.unwatch = this.client = this.state = undefined;
-    this.published = this.warning = "";
+    this.warning = "";
     this.status = status;
   }
 
@@ -108,7 +91,8 @@ export class Host {
     const code = (error as { status?: number })?.status;
     if (code === 401) return this.disconnect("Revoked");
     this.state = undefined;
-    this.published = this.warning = "";
+    this.nextDiscovery = 0;
+    this.warning = "";
     this.status = code === 409 ? "Awaiting approval" : code === 403 ? "Hub paused" : code === 423 ? "Locked" :
       code === 503 ? "Hub lockdown" : "Reconnecting";
     if (code !== 409) report("Sync failed", error);
@@ -146,22 +130,26 @@ export class Host {
         this.store.opened.clear();
         this.nextDiscovery = 0;
       } else if (this.api && Date.now() >= this.nextDiscovery) {
-        await discover(this.store, session.state, this.api, session.check);
         this.nextDiscovery = Date.now() + 15000;
-      } else if (!this.api && session.state.self.endpoints.some(e => e.address.startsWith("agent-"))) {
+        try {
+          await discover(this.store, session.state, this.api, session.check);
+        } catch (error) {
+          session.check();
+          this.nextDiscovery = 0;
+          this.store.opened.clear();
+          await clearActivity(client, session.state);
+          throw error;
+        }
+      } else if (!this.api && session.state.self.endpoints.some(e => e.status || e.address.startsWith("agent-"))) {
         // Keep queued agent mail intact until Paseo gives the plugin its API.
+        await clearActivity(client, session.state);
+        session.check();
         this.state = session.state;
         this.status = "Connected";
         return;
       }
-      const profile = publishable(this.store, session.state);
-      const text = JSON.stringify(profile);
-      if (text !== this.published) {
-        await client.publish(profile);
-        session.check();
-        this.published = text;
-        session.state.self.endpoints = profile.endpoints;
-      }
+      await publishRoster(session);
+      session.check();
       this.state = session.state;
       this.status = "Connected";
       this.unwatch ??= client.watch(() => { void this.refresh(); });
@@ -177,7 +165,8 @@ export class Host {
     }
   }
 
-  refresh(): Promise<void> {
+  refresh(discoverNow = false): Promise<void> {
+    if (discoverNow) this.nextDiscovery = 0;
     if (this.running) {
       this.again = true;
       return this.running;
@@ -207,7 +196,7 @@ export class Host {
     const data = this.store.current;
     if (revision !== data.revision) throw new Denied("Settings changed. Refresh and retry.");
     const next = revision + 1;
-    if (change.action === "refresh") { this.nextDiscovery = 0; return this.refresh(); }
+    if (change.action === "refresh") return this.refresh(true);
     if (change.action === "disconnect") return this.disconnect("Not paired");
     if (change.action === "pair") {
       if (data.credentials) throw new Denied("Disconnect the current host first.");
@@ -238,9 +227,12 @@ export class Host {
       this.store.update({ revision: next, paused: change.paused, entries: data.entries.filter(e => !e.remote) });
       this.unwatch?.();
       this.unwatch = undefined;
-      this.published = "";
+      this.store.opened.clear();
+      this.nextDiscovery = 0;
       if (change.paused) {
+        const state = this.state;
         this.state = undefined;
+        if (state && this.client) await clearActivity(this.client, state);
         return;
       }
     } else if (change.action === "profile") {
@@ -254,6 +246,8 @@ export class Host {
       const entries = data.entries.filter(e => e.project !== slug || (change.action !== "remove" && !e.remote));
       const ssh = change.action === "remove" ? data.ssh.filter(j => j.project !== slug) : data.ssh;
       this.store.update({ revision: next, projects, entries, ssh });
+      this.store.opened.clear();
+      this.nextDiscovery = 0;
     }
     void this.refresh();
   }

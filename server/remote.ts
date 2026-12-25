@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { remote, type Permission, type Project, type Remote } from "../shared/switchboard";
 import { advertises, authorizeActor, Denied, routeAllowed, type Api } from "./access";
 import type { Event, State } from "./device.js";
-import { projectsFor } from "./projects";
+import { eligible, projectsFor } from "./projects";
 import { report } from "./log";
 import type { Session } from "./messages";
 import type { RecordEntry } from "./store";
@@ -58,7 +58,7 @@ async function run(session: Session, api: Api, row: RecordEntry, event: Event): 
   const project = projects.find(p => p.project === row.project)!;
   const handle = api.agents.ref(row.agentId!);
   const agent = (await handle.refresh())?.agent;
-  if (!agent || agent.id !== row.agentId || agent.archivedAt || agent.internal || agent.background || agent.providerUnavailable ||
+  if (!agent || agent.id !== row.agentId || !eligible(agent) ||
       await authorizeActor(api, projects, agent, project) !== rule.local) throw new Denied("Agent unavailable.");
 
   const script = rule.script;

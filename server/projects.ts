@@ -14,9 +14,17 @@ export function routes(state: State, p: Project): Route[] {
   });
 }
 
-function automatic(store: Store, state: State, agent: Actor & {title?: string | null}) {
-  if (!state.allowAll || store.current.projects.some(p => p.agents.some(a => a.agentId === agent.id))) return;
+type Destination = { project: string; address: string; cwd: string; title: string };
+
+function destination(store: Store, state: State, agent: Actor & { title?: string | null }): Destination | undefined {
   const cwd = realpathSync(agent.cwd);
+  const mapped = store.current.projects.find(p => p.agents.some(a => a.agentId === agent.id));
+  if (mapped) {
+    const { project } = mapped;
+    if (!Object.hasOwn(state.self.projects, project) || !mapped.roots.some(root => contains(root, cwd))) return;
+    const address = mapped.agents.find(a => a.agentId === agent.id)!.address;
+    return { project, address, cwd, title: "" };
+  }
   const local = store.current.projects.find(p => p.roots.some(root => contains(root, cwd)));
   const project = local?.project ?? "general";
   if (!Object.hasOwn(state.self.projects, project)) return;
@@ -25,9 +33,14 @@ function automatic(store: Store, state: State, agent: Actor & {title?: string | 
   return { project, cwd, address, title };
 }
 
-export function register(store: Store, state: State, agent: Actor): void {
-  const entry = automatic(store, state, agent);
-  if (entry) store.opened.set(agent.id, entry);
+type SessionInfo = {
+  status: string; archivedAt?: string | null; background?: boolean; internal?: boolean;
+  providerUnavailable?: boolean; parentAgentId?: string | null;
+};
+
+export function eligible<T extends SessionInfo>(agent: T): agent is T & { status: "running" | "idle" } {
+  return !agent.background && !agent.internal && !agent.archivedAt && !agent.providerUnavailable &&
+    !agent.parentAgentId && (agent.status === "running" || agent.status === "idle");
 }
 
 // Publish only interactive destinations. Never fetch a transcript or publish a folder.
@@ -42,11 +55,10 @@ export async function discover(store: Store, state: State, api: Api, check: () =
     });
     check();
     for (const { agent } of entries) {
-      if (agent.background || agent.archivedAt || agent.internal || agent.providerUnavailable ||
-          !["idle", "running"].includes(agent.status)) continue;
+      if (!eligible(agent)) continue;
       try {
-        const entry = automatic(store, state, agent);
-        if (entry) next.set(agent.id, entry);
+        const entry = destination(store, state, agent);
+        if (entry) next.set(agent.id, { ...entry, status: agent.status });
       } catch (error) {
         // Old worktrees can be removed while their chats still exist in Paseo.
         if (!["ENOENT", "EACCES", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
@@ -63,15 +75,19 @@ export async function discover(store: Store, state: State, api: Api, check: () =
 
 // Keep strict settings intact. Effective permissions follow the current hub state,
 // including on the first connection after an upgrade.
-export function projectsFor(store: Store, state?: State): Project[] {
+export function projectsFor(store: Store, state?: State, opening?: Actor): Project[] {
   const configured = store.current.projects;
   if (!state?.allowAll) return configured;
+  // An open hook can prepare tools before the agent is listed. Only discovery publishes it.
+  const candidate = opening && destination(store, state, opening);
+  const opened: Map<string, Destination> = candidate ? new Map(store.opened) : store.opened;
+  if (opening && candidate) opened.set(opening.id, candidate);
   const names = new Set([...Object.keys(state.self.projects), ...configured.map(p => p.project)]);
   return Array.from(names, project => {
     const p = configured.find(p => p.project === project);
     const agents = p?.agents.map(a => ({ ...a, prompt: true })) ?? [];
     const roots = [...(p?.roots ?? [])];
-    for (const [agentId, open] of store.opened) {
+    for (const [agentId, open] of opened) {
       if (open.project !== project || agents.some(a => a.address === open.address) ||
           configured.some(c => c.agents.some(a => a.agentId === agentId))) continue;
       agents.push({ address: open.address, agentId, prompt: true });

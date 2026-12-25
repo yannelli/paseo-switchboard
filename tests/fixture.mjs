@@ -22,7 +22,7 @@ export function fixture(t) {
   const root = join(home, "bot");
   mkdirSync(root);
   const store = new Store(home);
-  const agent = { id: "bot-id", cwd: root };
+  const agent = { id: "bot-id", cwd: root, status: "idle" };
   const route = { peer: "browser", address: "owner" };
   const p = project.parse({ project: "atlas", roots: [root], agents: [{ address: "bot", agentId: agent.id, prompt: true }],
     inbound: [route], outbound: [route], mode: "full", tools: [], dispatch: "", actions: false });

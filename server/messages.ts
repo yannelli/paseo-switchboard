@@ -1,7 +1,7 @@
 import { operationNames, type Compose, type Entry, type Project, type Remote, type Reply, type Tool } from "../shared/switchboard";
 import { advertises, allowedTools, authorizeActor, Denied, routeAllowed, type Actor, type Api } from "./access";
 import type { connect, Event, State } from "./device.js";
-import { projectsFor } from "./projects";
+import { eligible, projectsFor } from "./projects";
 import { share } from "./observe";
 import { accepts, permit } from "./remote";
 import type { RecordEntry, Store } from "./store";
@@ -87,8 +87,12 @@ export async function scope(session: Session, slug: string, tool: Tool, caller?:
   const projects = projectsFor(store, state);
   const p = projects.find(p => p.project === slug);
   if (!p || p.mode === "off" || !Object.hasOwn(state.self.projects, slug)) throw new Denied("Project unavailable.");
-  if (caller && (!allowedTools(p, state.allowAll).includes(tool) ||
-      await authorizeActor(caller.api, projects, caller.agent, p) !== caller.alias)) throw new Denied("Outside this grant.");
+  if (caller) {
+    if (!allowedTools(p, state.allowAll).includes(tool)) throw new Denied("Outside this grant.");
+    const current = (await caller.api.agents.ref(caller.agent.id).refresh())?.agent;
+    if (!current || current.id !== caller.agent.id || !eligible(current) ||
+        await authorizeActor(caller.api, projects, current, p) !== caller.alias) throw new Denied("Outside this grant.");
+  }
   check();
   return p;
 }
@@ -133,12 +137,13 @@ export async function prompt(session: Session, api: Api, row: RecordEntry): Prom
   if (!p || !row.agentId || !canPrompt(state, p, row)) return store.setStatus(row.id, "Blocked");
   const handle = api.agents.ref(row.agentId);
   const agent = (await handle.refresh())?.agent;
-  if (!agent || agent.id !== row.agentId || agent.archivedAt || agent.internal || agent.background || agent.providerUnavailable) {
+  if (!agent || agent.id !== row.agentId || !eligible(agent)) {
     throw new Denied("Agent unavailable.");
   }
-  await authorizeActor(api, projects, agent, p);
+  if (await authorizeActor(api, projects, agent, p) !== row.local) throw new Denied("Agent unavailable.");
+  const latest = await session.client.state();
   check();
-  if (row.expires <= Date.now()) return store.setStatus(row.id, "Blocked");
+  if (latest.self.id !== state.self.id || latest.allowAll !== state.allowAll || !canPrompt(latest, p, row) || row.expires <= Date.now()) return store.setStatus(row.id, "Blocked");
   const { entries, limits } = store.current;
   const recent = limits.filter(l => l.agentId === agent.id && l.inbound && l.at > Date.now() - 3600000);
   if (recent.length >= 12 || entries.filter(e => e.thread === row.thread && e.incoming &&
