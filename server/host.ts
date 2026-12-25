@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { version } from "../package.json";
 import { platform } from "node:os";
 import { view, type Change, type Compose, type Remote, type Reply, type View } from "../shared/switchboard";
 import { Denied, routeAllowed, validateProject, type Api } from "./access";
@@ -35,6 +37,8 @@ export class Host {
   private status = "Not paired";
   private warning = "";
   private published = "";
+  private readonly boot = randomUUID();
+  private reportedTo?: Client;
   private nextDiscovery = 0;
   private running?: Promise<void>;
   private again = false;
@@ -142,6 +146,16 @@ export class Host {
     try {
       session = await this.session();
       session.check();
+      if (session.state.updates && this.reportedTo !== client) {
+        try {
+          await client.reportVersion({ version, boot: this.boot,
+            platform: platform() === "linux" && process.getuid?.() !== 0 ? "linux" : "manual" });
+          this.reportedTo = client;
+        } catch (error) {
+          report("Plugin version report failed", error);
+        }
+        session.check();
+      }
       if (!session.state.allowAll) {
         this.store.opened.clear();
         this.nextDiscovery = 0;

@@ -1,9 +1,12 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
+import { updateCommand, updateView } from "./updates";
 import { id, slug } from "./switchboard";
 
 const toggle = z.enum(["on", "off"]);
 const command = z.discriminatedUnion("action", [
+  updateCommand,
+  z.strictObject({ action: z.literal("update-stop") }),
   z.strictObject({ action: z.enum(["pair", "lock", "unlock", "backup", "master-code", "master-remove"]) }),
   z.strictObject({ action: z.literal("strict"), value: toggle }),
   z.strictObject({ action: z.literal("admin"), id, value: toggle }),
@@ -23,6 +26,7 @@ const device = z.object({
 });
 export type Device = z.infer<typeof device>;
 export const dashboard = z.object({
+  Updates: z.record(z.string(), updateView).optional(),
   Strict: z.boolean(), Master: z.boolean().optional(), Locked: z.boolean(), URL: z.string(), Version: z.string(),
   Revision: z.number().int(), InviteExpires: z.number(), Devices: z.array(device), Audit: z.array(z.string()),
   Projects: z.array(slug),
