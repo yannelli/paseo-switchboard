@@ -1,6 +1,6 @@
 # Paseo Switchboard
 
-[Download the plugin ZIP](https://github.com/yannelli/paseo-switchboard/releases/latest/download/paseo-switchboard.zip) or use the [guided setup kit](https://github.com/yannelli/paseo-switchboard-hub/releases/latest/download/switchboard-setup.zip). Sign in to GitHub first. For the kit, extract it, open the switchboard folder and run `sh setup.sh` or `.\setup.ps1`. Choose **Install the Paseo plugin**. Run the installer on the daemon machine.
+Run [guided setup](https://github.com/yannelli/paseo-switchboard-hub/blob/main/README.md#guided-setup) on the daemon machine and choose **Install the Paseo plugin**. For manual installation, [download the plugin ZIP](https://github.com/yannelli/paseo-switchboard/releases/latest/download/paseo-switchboard.zip) and follow the steps below.
 
 Install this plugin on each Paseo daemon you want to connect. You need a running Switchboard hub. The standalone browser inbox is included in the hub.
 
