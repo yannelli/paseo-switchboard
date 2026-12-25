@@ -18,7 +18,7 @@ async function applyAction(session: Session, event: Event): Promise<void> {
   check();
   const project = projectsFor(store, state).find(p => p.project === event.project);
   const owner = { peer: event.from, address: "owner" };
-  if (!project || event.expires <= Date.now() || event.to !== state.self.id ||
+  if (!project || state.allowAll !== session.state.allowAll || event.expires <= Date.now() || event.to !== state.self.id ||
       !state.peers.some(p => p.id === event.from && p.kind === "browser") ||
       !routeAllowed(state, project, owner, true) || !routeAllowed(state, project, owner, false)) {
     return store.setStatus(event.id, "Blocked");

@@ -5,7 +5,7 @@ import { agentTools, allowedTools, authorizeActor, Denied, routeAllowed } from "
 import type { State } from "./device.js";
 import type { Host } from "./host";
 import { report } from "./log";
-import { projectsFor, register, routes as projectRoutes } from "./projects";
+import { openingProjects, routes as projectRoutes } from "./projects";
 import { permit } from "./remote";
 import { sshTool } from "./ssh";
 import { scope } from "./messages";
@@ -17,7 +17,7 @@ function definitions(host: Host, project: Project, agentId: string, alias: strin
     return defineAgentTool({ name: `switchboard_${key}`, description, input,
       async execute(data, ctx) {
         try {
-          if (ctx.agent.id !== agentId || ctx.signal?.aborted) throw new Denied("Outside this grant.");
+          if (ctx.agent.id !== agentId || ctx.agent.parentAgentId || ctx.agent.background || ctx.signal?.aborted) throw new Denied("Outside this grant.");
           return { structuredContent: await run(input.parse(data), ctx) };
         } catch (error) {
           if (!(error instanceof Denied)) report("Tool failed", error);
@@ -44,7 +44,8 @@ function definitions(host: Host, project: Project, agentId: string, alias: strin
           if (!peer || !(inbound || outbound)) return [];
           const { name, description, tags, online } = peer;
           const endpoint = peer.endpoints.find(e => e.project === slug && e.address === route.address);
-          const result = { ...route, inbound, outbound, name, description, tags, online, title: endpoint?.title, capabilities: endpoint?.capabilities };
+          const result = { ...route, inbound, outbound, name, description, tags, online, title: endpoint?.title, capabilities: endpoint?.capabilities,
+            ...(online && endpoint?.status ? { status: endpoint.status } : {}) };
           return !query || JSON.stringify(result).toLowerCase().includes(query.toLowerCase()) ? [result] : [];
         });
         const page = endpoints.slice(offset, offset + 50);
@@ -92,13 +93,12 @@ export function attachAgents(server: PluginServerContext, host: Host): void {
       if (!available) return;
       const { state, check } = await host.session();
       const actor = { ...request, id: request.agentId };
-      await register(host.store, state, paseo, actor, check);
-      const projects = projectsFor(host.store, state);
+      const projects = await openingProjects(host.store, state, paseo, actor);
       const p = projects.find(p => p.agents.some(a => a.agentId === request.agentId));
       if (!p || !allowedTools(p, state.allowAll).length || !Object.hasOwn(state.self.projects, p.project)) return;
       const alias = await authorizeActor(paseo, projects, actor, p);
       check();
-      if (state.allowAll) void host.refresh();
+      if (state.allowAll) void host.refresh(true);
       const tools = definitions(host, p, request.agentId, alias,
         blocked.has("switchboard_remote") || blocked.has("mcp__paseo__switchboard_remote"), state).filter(t =>
         !blocked.has(t.name) && !blocked.has(`mcp__paseo__${t.name}`) && !request.tools.some(old => old.name === t.name));

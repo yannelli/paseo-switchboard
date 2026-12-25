@@ -26,3 +26,5 @@ See [Agent threads](OVERVIEW.md#agent-threads) for browser sharing and [Remote c
 ## Development
 
 Use `npm ci`, `npm run typecheck`, and `npm test`. The ZIP needs only the files listed by `npm pack --dry-run`. The daemon supplies the SDK and UI dependencies. Keep `server/device.js` identical to the hub's `web/device.js`.
+
+Run `SWITCHBOARD_BINARY=/path/to/switchboard node --test tests/communication.mjs` with a local Hub build to verify agent tools and delivery between two synthetic hosts on loopback.

@@ -1,4 +1,4 @@
-import { publishable } from "./publication";
+import { publishRoster, clearActivity } from "./roster";
 import { view, type Change, type Compose, type Remote, type Reply, type View } from "../shared/switchboard";
 import { advertises, Denied, routeAllowed, validateProject, type Api } from "./access";
 import { connect, fingerprint, pair, type State } from "./device.js";
@@ -18,7 +18,6 @@ export class Host {
   private unwatch?: () => void;
   private status = "Not paired";
   private warning = "";
-  private published = "";
   private nextDiscovery = 0;
   private running?: Promise<void>;
   private again = false;
@@ -34,7 +33,7 @@ export class Host {
       this.status = "Connecting";
       void this.refresh();
     }
-    this.timer = setInterval(() => { void this.refresh(); }, 15000);
+    this.timer = setInterval(() => { void this.refresh(true); }, 15000);
   }
 
   stop(): void {
@@ -57,7 +56,7 @@ export class Host {
     this.store.update(initial(this.store.current.revision + 1));
     this.unwatch?.();
     this.unwatch = this.client = this.state = undefined;
-    this.published = this.warning = "";
+    this.warning = "";
     this.status = status;
   }
 
@@ -93,7 +92,8 @@ export class Host {
     const code = (error as { status?: number })?.status;
     if (code === 401) return this.disconnect("Revoked");
     this.state = undefined;
-    this.published = this.warning = "";
+    this.nextDiscovery = 0;
+    this.warning = "";
     this.status = code === 409 ? "Awaiting approval" : code === 403 ? "Hub paused" : code === 423 ? "Locked" :
       code === 503 ? "Hub lockdown" : "Reconnecting";
     if (code !== 409) report("Sync failed", error);
@@ -132,23 +132,29 @@ export class Host {
         this.nextDiscovery = 0;
       } else if (this.api && (Date.now() >= this.nextDiscovery ||
           JSON.stringify(this.state?.self.projects) !== JSON.stringify(session.state.self.projects))) {
-        await discover(this.store, session.state, this.api, session.check);
         this.nextDiscovery = Date.now() + 15000;
-      } else if (!this.api && session.state.self.endpoints.some(e => e.address.startsWith("agent-"))) {
+        try {
+          await discover(this.store, session.state, this.api, session.check);
+        } catch (error) {
+          session.check();
+          this.nextDiscovery = 0;
+          try {
+            await clearActivity(client, session.state, this.store);
+          } finally {
+            this.store.opened.clear();
+          }
+          throw error;
+        }
+      } else if (!this.api && session.state.self.endpoints.some(e => e.address !== "owner")) {
         // Keep queued agent mail intact until Paseo gives the plugin its API.
+        await clearActivity(client, session.state, this.store);
+        session.check();
         this.state = session.state;
         this.status = "Connected";
         return;
       }
-      const profile = await publishable(this.store, session.state, this.api);
+      await publishRoster(session, this.api);
       session.check();
-      const text = JSON.stringify(profile);
-      if (text !== this.published) {
-        await client.publish(profile);
-        session.check();
-        this.published = text;
-        session.state.self.endpoints = profile.endpoints;
-      }
       this.state = session.state;
       this.status = "Connected";
       this.unwatch ??= client.watch(() => { void this.refresh(); });
@@ -164,16 +170,25 @@ export class Host {
     }
   }
 
-  refresh(): Promise<void> {
+  refresh(discoverNow = false): Promise<void> {
+    if (discoverNow) this.nextDiscovery = 0;
     if (this.running) {
       this.again = true;
       return this.running;
     }
-    this.running = this.sync().finally(() => {
-      this.running = undefined;
-      if (this.again) { this.again = false; void this.refresh(); }
-    });
+    this.running = this.drainRefreshes();
     return this.running;
+  }
+
+  private async drainRefreshes(): Promise<void> {
+    try {
+      do {
+        this.again = false;
+        await this.sync();
+      } while (this.again);
+    } finally {
+      this.running = undefined;
+    }
   }
 
   async send(project: string, input: Compose | Reply | Remote, caller?: Caller) {
@@ -194,7 +209,7 @@ export class Host {
     const data = this.store.current;
     if (revision !== data.revision) throw new Denied("Settings changed. Refresh and retry.");
     const next = revision + 1;
-    if (change.action === "refresh") { this.nextDiscovery = 0; return this.refresh(); }
+    if (change.action === "refresh") return this.refresh(true);
     if (change.action === "disconnect") return this.disconnect("Not paired");
     if (change.action === "pair") {
       if (data.credentials) throw new Denied("Disconnect the current host first.");
@@ -225,9 +240,20 @@ export class Host {
       this.store.update({ revision: next, paused: change.paused, entries: data.entries.filter(e => !e.remote) });
       this.unwatch?.();
       this.unwatch = undefined;
-      this.published = "";
+      this.nextDiscovery = 0;
       if (change.paused) {
+        const client = this.client;
+        const activity = this.state?.endpointStatus;
         this.state = undefined;
+        try {
+          await this.running;
+          if (activity && client && client === this.client && next === this.store.current.revision) {
+            const state = await client.state();
+            if (next === this.store.current.revision) await clearActivity(client, state, this.store);
+          }
+        } finally {
+          if (next === this.store.current.revision) this.store.opened.clear();
+        }
         return;
       }
     } else if (change.action === "profile") {

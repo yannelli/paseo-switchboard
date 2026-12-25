@@ -13,7 +13,6 @@ const { Store } = load("../server/store.ts");
 const { ingest, transmit } = load("../server/messages.ts");
 const { receive } = load("../server/receive.ts");
 const { permit } = load("../server/remote.ts");
-const { publishable } = load("../server/publication.ts");
 const { changeRpc } = load("../shared/switchboard.ts");
 
 function network(t) {
@@ -95,7 +94,7 @@ test("canonical scope follows trusted worktrees but never falls back on missing 
   await host.refresh();
   const options = await candidates(store, api, { project: p.project, roots: [root] });
   assert.deepEqual(options, [{ id: agent.id, title: agent.title }]);
-  const profile = await publishable(store, state, api);
+  const profile = { endpoints: state.self.endpoints };
   assert.equal(profile.endpoints.find(e => e.title === agent.title).project, "atlas");
   assert.ok(!JSON.stringify(profile).includes(home));
   const alias = store.opened.get(agent.id).address;
@@ -164,10 +163,32 @@ test("a queued browser action rechecks the project before Dispatch", async t => 
   assert.deepEqual(sent, []);
 });
 
+test("find and SSH recheck Hub access after looking up an open agent", async t => {
+  const { host, client, state, agent, api, open, ctx, store } = network(t);
+  store.update({ ssh: [{ project: "atlas", name: "disk", host: "test", command: "demo" }] });
+  await host.refresh();
+  const { tools } = await open();
+  await host.refresh();
+  const execute = name => tools.find(tool => tool.name === "switchboard_" + name).execute({}, ctx);
+  let latest;
+  api.agents.ref = () => ({ refresh: async () => {
+    client.state = async () => latest;
+    return { agent };
+  } });
+  latest = { ...state, peers: [] };
+  assert.deepEqual((await execute("find")).structuredContent.endpoints, []);
+  client.state = async () => state;
+  latest = { ...state, self: { ...state.self, projects: { atlas: "read" } } };
+  assert.ok((await execute("ssh")).isError);
+  client.state = async () => state;
+  latest = { ...state, self: { ...state.self, projects: {} } };
+  assert.ok((await execute("find")).isError);
+});
+
 test("discovering another chat never grants a named alias its folder", async t => {
   const { api, state, store, home, agent, host, open } = network(t);
   agent.cwd = home;
   await host.refresh();
   assert.equal(await open(), undefined);
-  assert.ok(!(await publishable(store, state, api)).endpoints.some(e => e.address === "bot"));
+  assert.ok(!state.self.endpoints.some(e => e.address === "bot"));
 });

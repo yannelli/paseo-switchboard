@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { changeRpc, viewRpc } from "../shared/switchboard";
 import { Access } from "./access";
+import { Directory } from "./directory";
 import { Hub } from "./hub";
 import { Inbox } from "./inbox";
 import { Connection, Network, Pairing, Profile, type Target } from "./network";
@@ -55,11 +56,11 @@ function Screen({ hostId }: { hostId: string }) {
           <Button label="Check approval" primary icon="RefreshCw" disabled={busy} onPress={() => save({ action: "refresh" })} />
         </> : <Pairing {...panel} />}
       </View>
-    </ScrollView> : <Workspace panel={panel} clear={() => setError("")} />)}
+    </ScrollView> : <Workspace panel={panel} unavailable={query.isError || query.isPaused} clear={() => setError("")} />)}
   </View>;
 }
 
-function Workspace({ panel, clear }: { panel: Panel; clear: () => void }) {
+function Workspace({ panel, clear, unavailable }: { panel: Panel; clear: () => void; unavailable: boolean }) {
   const { data, busy, save } = panel;
   const { compact, split, gutter, tone } = useUI();
   const [queue, setQueue] = useState<Queue>("Inbox");
@@ -71,7 +72,8 @@ function Workspace({ panel, clear }: { panel: Panel; clear: () => void }) {
   const projects = Object.keys(data.self?.projects ?? {}).sort();
   const project = projects.includes(filter) ? filter : "";
   const routes = targets(data, project);
-  const groups = inbox(data, project, search ?? "", queue === "Work", queue === "Agents");
+  const directory = queue === "Agents";
+  const groups = directory ? [] : inbox(data, project, search ?? "", queue === "Work", queue === "Threads");
   const threads = groups.flatMap(g => g.threads);
   const network = queue === "Network";
   const selected = threads.find(t => t.id === id) ?? (split ? threads[0] : undefined);
@@ -91,7 +93,7 @@ function Workspace({ panel, clear }: { panel: Panel; clear: () => void }) {
     else if (key === "escape" && search !== null) find(null);
     else if (key === "/" && !drilling) find("");
     else if (key === "c" && routes.length) compose();
-    else if ((key === "j" || key === "k") && !network) {
+    else if ((key === "j" || key === "k") && !network && !directory) {
       const index = selected ? threads.indexOf(selected) : -1;
       const next = threads[Math.max(0, index + (key === "j" ? 1 : -1))];
       if (!next) return false;
@@ -120,16 +122,18 @@ function Workspace({ panel, clear }: { panel: Panel; clear: () => void }) {
     </ScrollView>
   </>;
   const disabled = !routes.length || busy;
-  const navigation = <Navigation queue={queue} go={go} count={inbox(data, project, "", false).find(g => g.title === "Requests")?.threads.length ?? 0}
-    disabled={disabled} compose={() => compose()} />;
+  const navigation = <Navigation queue={queue} go={go} count={inbox(data, project, "", false).find(g => g.title === "Requests")?.threads.length ?? 0} />;
   return <>
     {!drilling && <>
-      <Header search={search} setSearch={find} compose={() => compose()} disabled={disabled} />
+      <Header agents={directory} search={search} setSearch={find} compose={() => compose()} disabled={disabled} />
       <Projects projects={projects} project={project} select={slug => { back(); setFilter(slug); }} settings={openSettings} />
       {data.paused && <Row><Ink style={{ paddingLeft: gutter }}>Messaging paused</Ink>
         <Button label="Resume" icon="Play" disabled={busy} onPress={() => save({ action: "pause", paused: false })} /></Row>}
     </>}
-    {network ? <>
+    {directory ? <>
+      {!compact && navigation}
+      {unavailable ? <View style={fill} /> : <Directory panel={panel} project={project} search={search ?? ""} routes={routes} compose={compose} />}
+    </> : network ? <>
       {!compact && navigation}
       <ScrollView contentContainerStyle={{ padding: gutter, gap: 16 }}>
         <View style={{ ...row, justifyContent: "space-between", gap: 8 }}>

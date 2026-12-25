@@ -45,7 +45,11 @@ export const profile = z.strictObject({
   notes: z.string().max(4000), instructions: z.string().max(4000),
 });
 export type Profile = z.infer<typeof profile>;
-const endpoint = z.object({ readOnly: z.boolean().optional(), project: z.string(), address: z.string(), title: z.string(), capabilities: z.array(z.string()) });
+const endpoint = z.object({
+  project: z.string(), address: z.string(), title: z.string(), capabilities: z.array(z.string()),
+  readOnly: z.boolean().optional(),
+  status: z.enum(["running", "idle"]).optional(),
+});
 const peer = z.object({
   id: z.string(), name: z.string(), kind: z.enum(["browser", "host"]), online: z.boolean(), seen: z.number(),
   description: z.string(), tags: z.array(z.string()), platform: z.string(), endpoints: z.array(endpoint),

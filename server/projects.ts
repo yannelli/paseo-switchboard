@@ -27,21 +27,29 @@ function access(store: Store, state: State, project: string, id: string) {
   return agentAccess(rules, id, state.self.projects[project]);
 }
 
-async function automatic(store: Store, state: State, api: Api, agent: Actor & { title?: string | null }) {
-  if (!state.allowAll || store.current.projects.some(p => p.agents.some(a => a.agentId === agent.id))) return;
-  const { cwd, slug } = await placement(api, store.current.projects, agent);
+async function destination(store: Store, state: State, api: Api, agent: Actor & { title?: string | null }) {
+  const { slug } = await placement(api, store.current.projects, agent);
   const project = slug ?? "general";
   if (access(store, state, project, agent.id) === "off") return;
+  const mapped = store.current.projects.find(p => p.agents.some(a => a.agentId === agent.id));
+  if (mapped) {
+    if (mapped.project !== slug) return;
+    const address = mapped.agents.find(a => a.agentId === agent.id)!.address;
+    return { project, address, title: "" };
+  }
   const address = "agent-" + createHash("sha256").update(agent.id).digest("hex").slice(0, 12);
   const title = Array.from(agent.title?.trim() || "").slice(0, 45).join("");
-  return { project, cwd, address, title };
+  return { project, address, title };
 }
 
-export async function register(store: Store, state: State, api: Api, agent: Actor, check: () => void): Promise<void> {
-  const entry = await automatic(store, state, api, agent);
-  check();
-  store.opened.delete(agent.id);
-  if (entry) store.opened.set(agent.id, entry);
+type SessionInfo = {
+  status: string; archivedAt?: string | null; background?: boolean; internal?: boolean;
+  providerUnavailable?: boolean; parentAgentId?: string | null;
+};
+
+export function eligible<T extends SessionInfo>(agent: T): agent is T & { status: "running" | "idle" } {
+  return !agent.background && !agent.internal && !agent.archivedAt && !agent.providerUnavailable &&
+    !agent.parentAgentId && (agent.status === "running" || agent.status === "idle");
 }
 
 export async function* interactiveAgents(api: Api) {
@@ -52,8 +60,7 @@ export async function* interactiveAgents(api: Api) {
       includeBackground: false, order: "updated_at", page: { limit: 100, cursor },
     });
     for (const { agent } of entries) {
-      if (!agent.background && !agent.archivedAt && !agent.internal && !agent.providerUnavailable &&
-          ["idle", "running"].includes(agent.status)) yield agent;
+      if (eligible(agent)) yield agent;
     }
     const after = pageInfo.hasMore ? pageInfo.nextCursor ?? undefined : undefined;
     if (after && after === cursor) throw new Error("Paseo repeated an agent page");
@@ -68,8 +75,8 @@ export async function discover(store: Store, state: State, api: Api, check: () =
   for await (const agent of interactiveAgents(api)) {
     check();
     try {
-      const entry = await automatic(store, state, api, agent);
-      if (entry) next.set(agent.id, entry);
+      const entry = await destination(store, state, api, agent);
+      if (entry) next.set(agent.id, { ...entry, status: agent.status });
     } catch (error) {
       // Old worktrees can be removed while their chats still exist in Paseo.
       if (!(error instanceof Denied)) throw error;
@@ -81,8 +88,20 @@ export async function discover(store: Store, state: State, api: Api, check: () =
   for (const [id, entry] of next) store.opened.set(id, entry);
 }
 
+type Destination = { project: string; address: string; title: string };
+
+// Prepare tools without mutating the roster. Only discovery can publish a session.
+export async function openingProjects(store: Store, state: State, api: Api, actor: Actor): Promise<ActiveProject[]> {
+  if (!state.allowAll) return projectsFor(store, state);
+  const candidate = await destination(store, state, api, actor);
+  if (!candidate) return [];
+  const opened = new Map<string, Destination>(store.opened);
+  opened.set(actor.id, candidate);
+  return projectsFor(store, state, opened);
+}
+
 // Never add discovered working directories to the trusted roots of a saved grant.
-export function projectsFor(store: Store, state?: State): ActiveProject[] {
+export function projectsFor(store: Store, state?: State, opened: ReadonlyMap<string, Destination> = store.opened): ActiveProject[] {
   const configured = store.current.projects;
   if (!state?.allowAll) return configured;
   const names = new Set([...Object.keys(state.self.projects), ...configured.map(p => p.project)]);
@@ -98,7 +117,7 @@ export function projectsFor(store: Store, state?: State): ActiveProject[] {
       agents.push({ address, agentId, prompt: level === "full" });
     };
     for (const a of p?.agents ?? []) add(a.agentId, a.address);
-    for (const [agentId, open] of store.opened) {
+    for (const [agentId, open] of opened) {
       if (open.project !== project || p?.agents.some(a => a.address === open.address) ||
           configured.some(c => c.agents.some(a => a.agentId === agentId))) continue;
       add(agentId, open.address);

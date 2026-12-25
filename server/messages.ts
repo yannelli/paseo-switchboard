@@ -1,7 +1,7 @@
 import { operationNames, type Compose, type Entry, type Project, type Remote, type Reply, type Tool } from "../shared/switchboard";
-import { advertises, agentTools, authorizeActor, Denied, routeAllowed, type Actor, type Api } from "./access";
+import { advertises, agentTools, authorizeActor, Denied, readOnly, routeAllowed, type Actor, type Api } from "./access";
 import type { connect, Event, State } from "./device.js";
-import { projectsFor } from "./projects";
+import { eligible, projectsFor } from "./projects";
 import { share } from "./observe";
 import { accepts, permit } from "./remote";
 import type { RecordEntry, Store } from "./store";
@@ -32,7 +32,8 @@ function record(event: Event, incoming: boolean, agentId: string | null): Record
 }
 
 export function canPrompt(state: State, p: Project, row: RecordEntry): boolean {
-  return p.mode !== "read" && state.self.projects[p.project] === "full" && routeAllowed(state, p, row, true) &&
+  return p.mode !== "read" && state.self.projects[p.project] === "full" && !readOnly(state.self, p.project, row.local) &&
+    routeAllowed(state, p, row, true) &&
     p.agents.some(a => a.address === row.local && a.agentId === row.agentId && a.prompt);
 }
 
@@ -87,8 +88,21 @@ export async function scope(session: Session, slug: string, tool: Tool, caller?:
   const projects = projectsFor(store, state);
   const p = projects.find(p => p.project === slug);
   if (!p || p.mode === "off" || !Object.hasOwn(state.self.projects, slug)) throw new Denied("Project unavailable.");
-  if (caller && (!agentTools(state, p, caller.alias).includes(tool) ||
-      await authorizeActor(caller.api, projects, caller.agent, p) !== caller.alias)) throw new Denied("Outside this grant.");
+  if (caller) {
+    if (!agentTools(state, p, caller.alias).includes(tool)) throw new Denied("Outside this grant.");
+    const current = (await caller.api.agents.ref(caller.agent.id).refresh())?.agent;
+    if (!current || current.id !== caller.agent.id || !eligible(current) ||
+        await authorizeActor(caller.api, projects, current, p) !== caller.alias) throw new Denied("Outside this grant.");
+    // Local reads and SSH have no Hub send to catch revocation during the daemon lookup.
+    if (tool === "find" || tool === "status" || tool === "ssh") {
+      const latest = await session.client.state();
+      check();
+      if (latest.self.id !== state.self.id || latest.allowAll !== state.allowAll ||
+          !agentTools(latest, p, caller.alias).includes(tool)) throw new Denied("Access changed.");
+      session.state = latest;
+    }
+    if (!advertises(session.state.self, slug, caller.alias)) throw new Denied("Outside this grant.");
+  }
   check();
   return p;
 }
@@ -133,16 +147,15 @@ export async function prompt(session: Session, api: Api, row: RecordEntry): Prom
   if (!p || !row.agentId || !canPrompt(state, p, row)) return store.setStatus(row.id, "Blocked");
   const handle = api.agents.ref(row.agentId);
   const agent = (await handle.refresh())?.agent;
-  if (!agent || agent.id !== row.agentId || agent.archivedAt || agent.internal || agent.background || agent.providerUnavailable) {
+  if (!agent || agent.id !== row.agentId || !eligible(agent)) {
     throw new Denied("Agent unavailable.");
   }
-  await authorizeActor(api, projects, agent, p);
+  if (await authorizeActor(api, projects, agent, p) !== row.local) throw new Denied("Agent unavailable.");
+  const latest = await session.client.state();
   check();
-  const fresh = await session.client.state();
-  check();
-  const current = projectsFor(store, fresh).find(project => project.project === row.project);
-  if (row.expires <= Date.now() || fresh.self.id !== state.self.id || !current || !canPrompt(fresh, current, row) ||
-      !advertises(fresh.self, row.project, row.local)) return store.setStatus(row.id, "Blocked");
+  const current = projectsFor(store, latest).find(project => project.project === row.project);
+  if (row.expires <= Date.now() || latest.self.id !== state.self.id || latest.allowAll !== state.allowAll || !current || !canPrompt(latest, current, row) ||
+      !advertises(latest.self, row.project, row.local)) return store.setStatus(row.id, "Blocked");
   const { entries, limits } = store.current;
   const recent = limits.filter(l => l.agentId === agent.id && l.inbound && l.at > Date.now() - 3600000);
   if (recent.length >= 12 || entries.filter(e => e.thread === row.thread && e.incoming &&

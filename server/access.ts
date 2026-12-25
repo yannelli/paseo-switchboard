@@ -112,7 +112,7 @@ export function allowedTools(project: Project, allowAll = false): readonly Tool[
 export function agentTools(state: State, project: ActiveProject, alias: string): readonly Tool[] {
   const tools = allowedTools(project, state.allowAll);
   if (!Object.hasOwn(state.self.projects, project.project) || !project.agents.some(a => a.address === alias)) return [];
-  if (state.self.projects[project.project] === "read" || project.readers?.has(alias)) {
+  if (state.self.projects[project.project] === "read" || project.readers?.has(alias) || readOnly(state.self, project.project, alias)) {
     return tools.filter(key => key === "find" || key === "status");
   }
   return tools;
@@ -120,6 +120,10 @@ export function agentTools(state: State, project: ActiveProject, alias: string):
 
 export function includes(routes: Route[], peer: string, address: string): boolean {
   return routes.some(route => route.peer === peer && route.address === address);
+}
+
+export function readOnly(peer: Peer, project: string, address: string): boolean {
+  return peer.endpoints.some(e => e.project === project && e.address === address && e.readOnly);
 }
 
 export function advertises(peer: Peer, project: string, address: string): boolean {
@@ -130,8 +134,7 @@ export function advertises(peer: Peer, project: string, address: string): boolea
 export function routeAllowed(state: State, p: ActiveProject, route: Route & { local?: string }, inbound: boolean): boolean {
   const peer = state.peers.find(other => other.id === route.peer);
   return !!peer && peer.id !== state.self.id && p.mode !== "off" && Object.hasOwn(state.self.projects, p.project) &&
-    (inbound ? peer.projects[p.project] === "full" && !peer.endpoints.some(e =>
-      e.project === p.project && e.address === route.address && e.readOnly) :
+    (inbound ? peer.projects[p.project] === "full" && !readOnly(peer, p.project, route.address) :
       !p.readers?.has(route.local ?? "owner") && p.mode !== "read" && state.self.projects[p.project] === "full") &&
     (state.allowAll || includes(inbound ? p.inbound : p.outbound, peer.id, route.address)) && advertises(peer, p.project, route.address);
 }
