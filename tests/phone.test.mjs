@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { fixture, load } from "./fixture.mjs";
@@ -29,6 +29,11 @@ test("phone relay requires a fresh export and pinned key even under Allow all", 
   const board = { items: [{ id: "one", status: "decision", revision: 1, title: "Private title" }] };
   const snapshot = { version, board, fingerprint: await fingerprint(key) };
   writeFileSync(file, JSON.stringify(snapshot), { mode: 0o600 });
+  const marker = join(dir, "lease.json");
+  const publish = version => writeFileSync(marker, JSON.stringify({ version, fingerprint: snapshot.fingerprint }), {mode: 0o600});
+  await sync();
+  assert.equal(sent.length, 0);
+  publish(version);
   await assert.rejects(sync(), /Wrong phone/);
   assert(!sent[0].board);
   reply = { key };
@@ -42,10 +47,21 @@ test("phone relay requires a fresh export and pinned key even under Allow all", 
   await sync();
   assert.deepEqual(JSON.parse(readFileSync(join(dir, "edit.json"))), change);
   reply = { key, version };
+  // No body read, validation or key derivation on an unchanged lease.
+  writeFileSync(file, "not JSON");
+  await sync();
+  assert.deepEqual(sent.at(-1), { fingerprint: snapshot.fingerprint });
   board.items[0].revision++;
-  writeFileSync(file, JSON.stringify({ ...snapshot, version: crypto.randomUUID() }));
+  const next = crypto.randomUUID();
+  writeFileSync(file, JSON.stringify({ ...snapshot, version: next }));
+  publish(next);
   await sync();
   assert(sent.at(-1).notify);
+  utimesSync(marker, new Date(0), new Date(0));
+  await sync();
+  assert.deepEqual(sent.at(-1), { fingerprint: "" });
+  publish(next);
+  await sync();
   rmSync(file);
   await sync();
   assert.deepEqual(sent.at(-1), { fingerprint: "" });
