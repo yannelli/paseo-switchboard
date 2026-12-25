@@ -35,7 +35,8 @@ export function Hub({ panel, back }: { panel: Panel; back: () => void }) {
   const device = data?.Devices.find(d => d.ID === id && d.Status !== "revoked");
   const error = mutation.isError ? "Couldn’t confirm the change. Check the hub." : mutation.data?.error;
   const result = mutation.data;
-  const activeCode = result?.qr && data && data.InviteExpires > Date.now() &&
+  const master = mutation.variables?.command.action === "master-code";
+  const activeCode = (result?.qr || master && result?.message) && data && data.InviteExpires > Date.now() &&
     data.Revision === (mutation.variables?.revision ?? 0) + 1;
   const close = () => { select(""); showAudit(false); mutation.reset(); };
   return <>
@@ -53,22 +54,23 @@ export function Hub({ panel, back }: { panel: Panel; back: () => void }) {
           <Ink danger>Can’t reach hub settings. Use a connected admin host.</Ink>
           <Button label="Retry" onPress={() => void query.refetch()} />
         </Row> : !data ? <Ink muted>Loading hub…</Ink> : <>
-          {!!result?.message && !result.qr && <Ink selectable>{result.message}</Ink>}
+          {!!result?.message && !result.qr && !master && <Ink selectable>{result.message}</Ink>}
           {audit ? data.Audit.map((line, i) => <Ink selectable key={i}>{line}</Ink>) :
             device ? <DeviceAccess key={device.ID + ":" + data.Revision} device={device} hub={data}
               self={host} busy={busy} manage={manage} /> : <>
               {activeCode && <Split>
                 <Card>
                   <View style={{ flexDirection: compact ? "column" : "row", alignItems: "center", gap: 16 }}>
-                    <Image accessibilityLabel="Pair in browser" source={{ uri: "data:image/png;base64," + result.qr }}
-                      style={{ width: 176, height: 176 }} />
+                    {!master && <Image accessibilityLabel="Pair in browser" source={{ uri: "data:image/png;base64," + result.qr }}
+                      style={{ width: 176, height: 176 }} />}
                     <View style={{ gap: 8, flexShrink: 1 }}>
                       <Ink muted>One-time code · 5 minutes</Ink>
                       <Ink selectable style={{ fontSize: 32, letterSpacing: 3, lineHeight: 40, fontWeight: "600" }}>
                         {result.message.slice(0, 4)}-{result.message.slice(4)}
                       </Ink>
                       <Ink selectable>{data.URL}</Ink>
-                      <Ink muted>Scan to open the web inbox or enter the code in Paseo.</Ink>
+                      <Ink muted>{master ? "Open the hub in a browser and choose Set up master passkey." :
+                        "Scan to open the web inbox or enter the code in Paseo."}</Ink>
                     </View>
                   </View>
                 </Card>
@@ -86,6 +88,7 @@ function Overview({ hub, self, busy, manage, open, audit }: {
   hub: Dashboard; self: string; busy: boolean; manage: Manage; open: (id: string) => void; audit: () => void;
 }) {
   const { tone } = useUI();
+  const [remove, confirm] = useState(false);
   const devices = hub.Devices.filter(d => d.Status !== "revoked")
     .sort((a, b) => Number(b.Status === "pending") - Number(a.Status === "pending"));
   return <>
@@ -124,5 +127,14 @@ function Overview({ hub, self, busy, manage, open, audit }: {
         </Row>
       </Card>
     </Split>
+    {hub.Master !== undefined && <Split><Card title="Master passkey" icon="KeyRound">
+      <Ink muted>{hub.Master ? "Use your synced passkey on another device or browser." : "Use one passkey to sign in across browsers."}</Ink>
+      {!hub.Master ? <Button label="Get setup code" disabled={busy || hub.Locked} onPress={() => manage({ action: "master-code" })} /> :
+        !remove ? <Button label="Remove passkey" danger disabled={busy} onPress={() => confirm(true)} /> : <>
+          <Ink danger>This revokes browsers paired with this passkey.</Ink>
+          <Row><Button label="Cancel" onPress={() => confirm(false)} />
+            <Button label="Revoke access" danger disabled={busy} onPress={() => { confirm(false); manage({ action: "master-remove" }); }} /></Row>
+        </>}
+    </Card></Split>}
   </>;
 }

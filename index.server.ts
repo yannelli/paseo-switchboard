@@ -1,5 +1,6 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { attachAgents } from "./server/agents";
+import { finishSetup } from "./server/setup";
 import { Host } from "./server/host";
 import { hubRpc, manageRpc } from "./shared/management";
 import { changeRpc, viewRpc } from "./shared/switchboard";
@@ -18,5 +19,6 @@ export default function contribute(server: PluginServerContext) {
   server.handle(manageRpc, input => host.manage(input));
   attachAgents(server, host);
   host.start();
+  void finishSetup(host);
   return () => host.stop();
 }

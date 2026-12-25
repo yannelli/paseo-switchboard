@@ -4,7 +4,7 @@ import { id, slug } from "./switchboard";
 
 const toggle = z.enum(["on", "off"]);
 const command = z.discriminatedUnion("action", [
-  z.strictObject({ action: z.enum(["pair", "lock", "unlock", "backup"]) }),
+  z.strictObject({ action: z.enum(["pair", "lock", "unlock", "backup", "master-code", "master-remove"]) }),
   z.strictObject({ action: z.literal("strict"), value: toggle }),
   z.strictObject({ action: z.literal("admin"), id, value: toggle }),
   z.strictObject({ action: z.enum(["approve", "pause", "resume", "revoke", "push-test"]), id }),
@@ -23,7 +23,7 @@ const device = z.object({
 });
 export type Device = z.infer<typeof device>;
 export const dashboard = z.object({
-  Strict: z.boolean(), Locked: z.boolean(), URL: z.string(), Version: z.string(),
+  Strict: z.boolean(), Master: z.boolean().optional(), Locked: z.boolean(), URL: z.string(), Version: z.string(),
   Revision: z.number().int(), InviteExpires: z.number(), Devices: z.array(device), Audit: z.array(z.string()),
   Projects: z.array(slug),
   Pending: z.number(), Delivered: z.number(), Expiring: z.number(),
