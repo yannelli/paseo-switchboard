@@ -1,5 +1,5 @@
 import { operationNames, type Compose, type Entry, type Project, type Remote, type Reply, type Tool } from "../shared/switchboard";
-import { advertises, allowedTools, authorizeActor, Denied, routeAllowed, type Actor, type Api } from "./access";
+import { advertises, agentTools, authorizeActor, Denied, routeAllowed, type Actor, type Api } from "./access";
 import type { connect, Event, State } from "./device.js";
 import { projectsFor } from "./projects";
 import { share } from "./observe";
@@ -54,7 +54,7 @@ export function ingest({ store, state, check }: Session, events: Event[]): void 
     if (!p || p.mode === "off") continue;
     const alias = incoming ? event.target : event.source;
     const local = p.agents.find(a => a.address === alias);
-    if (alias !== "owner" && !local) continue;
+    if (alias !== "owner" && (!local || !advertises(state.self, p.project, alias))) continue;
     const row = record(event, incoming, local?.agentId ?? null);
     if (!routeAllowed(state, p, row, incoming)) continue;
     if (event.kind === "remote") {
@@ -87,7 +87,7 @@ export async function scope(session: Session, slug: string, tool: Tool, caller?:
   const projects = projectsFor(store, state);
   const p = projects.find(p => p.project === slug);
   if (!p || p.mode === "off" || !Object.hasOwn(state.self.projects, slug)) throw new Denied("Project unavailable.");
-  if (caller && (!allowedTools(p, state.allowAll).includes(tool) ||
+  if (caller && (!agentTools(state, p, caller.alias).includes(tool) ||
       await authorizeActor(caller.api, projects, caller.agent, p) !== caller.alias)) throw new Denied("Outside this grant.");
   check();
   return p;
@@ -138,7 +138,11 @@ export async function prompt(session: Session, api: Api, row: RecordEntry): Prom
   }
   await authorizeActor(api, projects, agent, p);
   check();
-  if (row.expires <= Date.now()) return store.setStatus(row.id, "Blocked");
+  const fresh = await session.client.state();
+  check();
+  const current = projectsFor(store, fresh).find(project => project.project === row.project);
+  if (row.expires <= Date.now() || fresh.self.id !== state.self.id || !current || !canPrompt(fresh, current, row) ||
+      !advertises(fresh.self, row.project, row.local)) return store.setStatus(row.id, "Blocked");
   const { entries, limits } = store.current;
   const recent = limits.filter(l => l.agentId === agent.id && l.inbound && l.at > Date.now() - 3600000);
   if (recent.length >= 12 || entries.filter(e => e.thread === row.thread && e.incoming &&

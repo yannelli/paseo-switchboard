@@ -13,7 +13,9 @@ function mappings(projects: Project[]): Record<string, string> {
 }
 
 async function applyAction(session: Session, event: Event): Promise<void> {
-  const { store, client, state, check } = session;
+  const { store, client, check } = session;
+  const state = await client.state();
+  check();
   const project = projectsFor(store, state).find(p => p.project === event.project);
   const owner = { peer: event.from, address: "owner" };
   if (!project || event.expires <= Date.now() || event.to !== state.self.id ||

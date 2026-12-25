@@ -1,30 +1,14 @@
-import { platform } from "node:os";
+import { publishable } from "./publication";
 import { view, type Change, type Compose, type Remote, type Reply, type View } from "../shared/switchboard";
-import { Denied, routeAllowed, validateProject, type Api } from "./access";
-import { connect, fingerprint, pair, type Profile, type State } from "./device.js";
+import { advertises, Denied, routeAllowed, validateProject, type Api } from "./access";
+import { connect, fingerprint, pair, type State } from "./device.js";
 import type { Request } from "../shared/management";
 import { manage, pairedClient, readHub } from "./management";
-import { discover, projectsFor } from "./projects";
+import { discover, projectsFor, updatedRules } from "./projects";
 import { report } from "./log";
 import { transmit, type Caller, type Client, type Session } from "./messages";
 import { receive } from "./receive";
 import { initial, Store } from "./store";
-
-function publishable(store: Store, state: State): Profile {
-  const { profile: { description, tags }, paused } = store.current;
-  const endpoints = projectsFor(store, state).flatMap(p => {
-    if (paused || p.mode === "off" || state.excluded?.includes(p.project) ||
-        (!state.allowAll && !Object.hasOwn(state.self.projects, p.project))) return [];
-    if (state.allowAll && !p.agents.length && p.project !== "general" &&
-        !store.current.projects.some(saved => saved.project === p.project)) return [];
-    return [{address: "owner", agentId: ""}, ...p.agents].map(({address, agentId}) => ({
-      project: p.project, address, title: address === "owner" ? "Inbox" :
-        (state.allowAll && store.opened.get(agentId)?.title) || address,
-      capabilities: ["message", "ask", "delegate", "reply"],
-    }));
-  });
-  return { description, tags, platform: platform(), endpoints };
-}
 
 export class Host {
   private api?: Api;
@@ -93,13 +77,14 @@ export class Host {
     const { credentials, revision, paused, profile, projects, entries } = this.store.current;
     const device = credentials ? { url: credentials.url, name: credentials.name, id: credentials.id,
       fingerprint: await fingerprint(credentials.key) } : null;
-    return view.parse({ device, ssh: this.store.current.ssh.map(({ project, name, host }) => ({ project, name, host })), revision, paused, profile, projects, status: paused ? "Paused" : this.status,
+    return view.parse({ device, agentRules: this.store.current.agentRules,
+      ssh: this.store.current.ssh.map(({ project, name, host }) => ({ project, name, host })), revision, paused, profile, projects, status: paused ? "Paused" : this.status,
       admin: !!this.state?.admin, allowAll: !!this.state?.allowAll,
       self: this.state?.self ?? null, peers: this.state?.peers ?? [], warning: this.warning,
       entries: entries.filter(e => {
         if (!this.state || paused || e.expires <= Date.now() || ["dispatch", "decision"].includes(e.kind)) return false;
         const p = active.find(p => p.project === e.project);
-        return p && routeAllowed(this.state, p, e, e.incoming) && (e.local === "owner" ||
+        return p && advertises(this.state.self, e.project, e.local) && routeAllowed(this.state, p, e, e.incoming) && (e.local === "owner" ||
           p.agents.some(a => a.address === e.local && a.agentId === e.agentId));
       }).slice(-100) });
   }
@@ -123,7 +108,7 @@ export class Host {
     };
     let state: State;
     try {
-      state = await client.state();
+      state = await client.state(this.store.current.projects.map(p => p.project));
       if (state.self.id !== credentials.id) throw new Denied("Check the host identity.");
     } catch (error) {
       check();
@@ -145,7 +130,8 @@ export class Host {
       if (!session.state.allowAll) {
         this.store.opened.clear();
         this.nextDiscovery = 0;
-      } else if (this.api && Date.now() >= this.nextDiscovery) {
+      } else if (this.api && (Date.now() >= this.nextDiscovery ||
+          JSON.stringify(this.state?.self.projects) !== JSON.stringify(session.state.self.projects))) {
         await discover(this.store, session.state, this.api, session.check);
         this.nextDiscovery = Date.now() + 15000;
       } else if (!this.api && session.state.self.endpoints.some(e => e.address.startsWith("agent-"))) {
@@ -154,7 +140,8 @@ export class Host {
         this.status = "Connected";
         return;
       }
-      const profile = publishable(this.store, session.state);
+      const profile = await publishable(this.store, session.state, this.api);
+      session.check();
       const text = JSON.stringify(profile);
       if (text !== this.published) {
         await client.publish(profile);
@@ -248,12 +235,20 @@ export class Host {
       if (Buffer.byteLength(description) > 1024 || tags.some(t => Buffer.byteLength(t) > 80)) throw new Denied("Shorten description or tags.");
       this.store.update({ revision: next, profile: change.profile });
     } else {
-      const slug = change.action === "remove" ? change.project : change.project.project;
-      const projects = data.projects.filter(p => p.project !== slug);
+      const slug = change.action === "project" ? change.project.project : change.project;
+      const rules = change.action === "remove" ? undefined : change.rules;
+      if (rules && !this.state?.allowAll) throw new Denied("Check the current hub mode.");
+      const agentRules = change.action === "remove" ? data.agentRules.filter(row => row.project !== slug) :
+        rules ? updatedRules(this.store, slug, rules) : data.agentRules;
+      const projects = change.action === "agent-rules" ? data.projects : data.projects.filter(p => p.project !== slug);
       if (change.action === "project") projects.push(validateProject(projects, change.project, this.state?.allowAll));
       const entries = data.entries.filter(e => e.project !== slug || (change.action !== "remove" && !e.remote));
       const ssh = change.action === "remove" ? data.ssh.filter(j => j.project !== slug) : data.ssh;
-      this.store.update({ revision: next, projects, entries, ssh });
+      this.store.update({ revision: next, projects, entries, ssh, agentRules });
+      this.store.opened.clear();
+      this.nextDiscovery = 0;
+      await this.running;
+      return this.refresh();
     }
     void this.refresh();
   }

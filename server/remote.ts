@@ -5,16 +5,16 @@ import { availableParallelism, freemem, totalmem } from "node:os";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { remote, type Permission, type Project, type Remote } from "../shared/switchboard";
-import { advertises, authorizeActor, Denied, routeAllowed, type Api } from "./access";
+import { advertises, authorizeActor, Denied, routeAllowed, type ActiveProject, type Api } from "./access";
 import type { Event, State } from "./device.js";
 import { projectsFor } from "./projects";
 import { report } from "./log";
 import type { Session } from "./messages";
 import type { RecordEntry } from "./store";
 
-export function permit(state: State, project: Project, local: string, direction: Permission["direction"],
+export function permit(state: State, project: ActiveProject, local: string, direction: Permission["direction"],
     request: Remote): Permission | undefined {
-  if (state.self.kind !== "host" || !advertises(state.self, project.project, local) ||
+  if (project.readers?.has(local) || state.self.kind !== "host" || !advertises(state.self, project.project, local) ||
       !state.peers.some(peer => peer.id === request.peer && peer.kind === "host") ||
       !routeAllowed(state, project, request, true) || !routeAllowed(state, project, request, false)) return;
   if (state.allowAll) {

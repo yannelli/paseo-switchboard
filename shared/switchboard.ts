@@ -1,5 +1,6 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
+import { agentRules } from "./agent-rules";
 
 export const tools = ["find", "send", "ask", "delegate", "status", "reply", "remote", "ssh"] as const;
 export type Tool = typeof tools[number];
@@ -44,7 +45,7 @@ export const profile = z.strictObject({
   notes: z.string().max(4000), instructions: z.string().max(4000),
 });
 export type Profile = z.infer<typeof profile>;
-const endpoint = z.object({ project: z.string(), address: z.string(), title: z.string(), capabilities: z.array(z.string()) });
+const endpoint = z.object({ readOnly: z.boolean().optional(), project: z.string(), address: z.string(), title: z.string(), capabilities: z.array(z.string()) });
 const peer = z.object({
   id: z.string(), name: z.string(), kind: z.enum(["browser", "host"]), online: z.boolean(), seen: z.number(),
   description: z.string(), tags: z.array(z.string()), platform: z.string(), endpoints: z.array(endpoint),
@@ -57,7 +58,9 @@ export const entry = z.object({
   status: z.enum(["Sent", "Received", "Inbox", "Waiting for Paseo", "Queue unconfirmed", "Queued", "Blocked", "Prompt limit", "Failed", "Applied"]),
 });
 export type Entry = z.infer<typeof entry>;
+export const projectRules = z.strictObject({ project: slug, rules: agentRules });
 export const view = z.object({
+  agentRules: z.array(projectRules).default([]),
   ssh: z.array(sshJob.omit({ command: true })), revision: z.number(), paused: z.boolean(), profile, projects: z.array(project),
   device: z.object({ url: z.string(), name: z.string(), id: z.string(), fingerprint: z.string() }).nullable(),
   self: peer.nullable(), peers: z.array(peer), entries: z.array(entry),
@@ -76,7 +79,8 @@ const change = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("pause"), paused: z.boolean() }),
   z.strictObject({ action: z.literal("refresh") }),
   z.strictObject({ action: z.literal("profile"), profile }),
-  z.strictObject({ action: z.literal("project"), project }),
+  z.strictObject({ action: z.literal("project"), project, rules: agentRules.optional() }),
+  projectRules.extend({ action: z.literal("agent-rules") }),
   z.strictObject({ action: z.literal("remove"), project: slug }),
   remote.extend({ action: z.literal("remote"), project: slug }),
   compose.extend({ action: z.literal("send"), project: slug }),

@@ -1,7 +1,7 @@
 export type Kind='message'|'ask'|'delegate'|'reply'|'result'|'error'|'dispatch'|'decision'|'action'|'read'|'handled'|'observe'|'remote'|'remote-result'|'invalid';
 export type Credentials={url:string,id:string,token:string,privateKey:import("node:crypto").webcrypto.JsonWebKey,key:string,name:string,kind:'host'|'browser'}
 export type Body={title:string,text:string,itemId?:string,revision?:number,actions?:boolean,status?:string,owner?:string,url?:string,history?:string[],action?:'done'|'answer',note?:string,ref?:string}
-export type Endpoint={project:string,address:string,title:string,capabilities:string[]}
+export type Endpoint={readOnly?:boolean,project:string,address:string,title:string,capabilities:string[]}
 export type Profile={description:string,tags:string[],platform:string,endpoints:Endpoint[]}
 export type Peer=Profile & {id:string,name:string,kind:'host'|'browser',key:string,online:boolean,seen:number,projects:Record<string,'read'|'full'>}
 export type State={excluded?:string[]|null,allowAll?:boolean,admin?:boolean,self:Peer,peers:Peer[],vapid:string,passkey:boolean}
@@ -10,7 +10,7 @@ export type Event=Required<Omit<Message,'ttl'>> & {from:string,created:number,ex
 export function pair(url:string,code:string,name:string,kind:Credentials["kind"]):Promise<Credentials>
 export function fingerprint(key:string):Promise<string>
 export function connect(credentials:Credentials):{
- state():Promise<State>
+ state(projects?:string[]):Promise<State>
  manage(command:unknown):Promise<unknown>
  publish(profile:Profile):Promise<void>
  send(input:Message):Promise<Event>
