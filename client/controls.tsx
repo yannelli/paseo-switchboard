@@ -54,24 +54,33 @@ export function Permissions({ draft, peers, patch }: {
   </Card>;
 }
 
-export function RemoteControls({ panel, grant, peer }: { panel: Panel; grant: Project; peer: Peer }) {
+export function RemoteControls({ panel, grant, peer, project }: { panel: Panel; grant?: Project; peer: Peer; project: string }) {
+  const [script, setScript] = useState("");
+  const [expanded, expand] = useState(false);
+  const all = panel.data.allowAll;
   const [selected, select] = useState<Permission>();
   const [sent, setSent] = useState("");
-  const rules = grant.permissions.filter(p => p.direction === "outbound" && p.local === "owner" && p.peer === peer.id);
-  if (!rules.length || peer.projects[grant.project] !== "full" || panel.data.self?.projects[grant.project] !== "full") return null;
+  const rules: Permission[] = all ? peer.endpoints.filter(e => e.project === project && e.address !== "owner")
+    .flatMap(e => operations.map(operation => ({ direction: "outbound" as const, local: "owner", peer: peer.id, address: e.address, operation })))
+    : grant?.permissions.filter(p => p.direction === "outbound" && p.local === "owner" && p.peer === peer.id) ?? [];
+  if (!rules.length || peer.projects[project] !== "full" || panel.data.self?.projects[project] !== "full") return null;
+  const named = all && (selected?.operation === "start" || selected?.operation === "stop");
   const active = rules.find(r => r.address === selected?.address && r.operation === selected.operation && r.script === selected.script);
   return <View style={{ gap: 8 }}>
-    <Ink>Remote controls</Ink>
+    <Row><Button label="Remote controls" icon={expanded ? "ChevronUp" : "ChevronDown"} onPress={() => expand(!expanded)} /></Row>
+    {expanded && <>
     <Row>{rules.map((p, i) => <Button key={i} label={title(p) + " · " + p.address} selected={p === active}
       onPress={() => { select(p); setSent(""); }} />)}</Row>
+    {named && <Field label="Paseo script name" value={script} onChangeText={setScript} maxLength={63} />}
     {active && <Row>
-      <Button primary label={"Confirm: " + title(active)} disabled={panel.busy || !peer.online} onPress={() => {
-        const { address, operation, script } = active;
-        panel.save({ action: "remote", project: grant.project, peer: peer.id, address, operation, script },
+      <Button primary label={"Confirm: " + title(active)} disabled={panel.busy || !peer.online || (named && !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$/.test(script))} onPress={() => {
+        const { address, operation } = active;
+        panel.save({ action: "remote", project, peer: peer.id, address, operation, script: named ? script : active.script },
           () => { setSent("Sent. Check Work for the result."); select(undefined); });
       }} />
       <Button label="Cancel" onPress={() => select(undefined)} />
     </Row>}
     {!!sent && <Ink muted>{sent}</Ink>}
+    </>}
   </View>;
 }

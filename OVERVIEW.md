@@ -6,9 +6,18 @@ The plugin runs with the daemon’s OS permissions. The standalone web app does 
 
 ## Pair a host
 
-Use Paseo 0.21.6 or later and a daemon with Node 24. Enter the hub’s HTTPS origin, a one-time eight-digit code from its console and a unique host name. HTTP is supported only on loopback. Compare the host fingerprint with the console before approving the device. Grant the same project slug to both devices at the hub. A hub read grant allows receiving but not sending.
+Use Paseo 0.21.6 or later with Node 24. Open **Switchboard**, enter the hub’s HTTPS origin, the eight-digit admin code from setup and a unique host name. Select **Pair host**. HTTP works only on loopback. To replace an expired setup code, press **m** on the hub device list or run `switchboard pair-admin`.
+
+Open **Network → Manage hub → Pair device** on the admin host. Scan the QR code in a browser or enter the code on another Paseo host. Codes expire after five minutes and work once. Ordinary codes never grant administration. Choose **Manage → Make admin** to authorize another paired host.
+
+- **Allow all** is the default. Paired devices share `general` and all other projects. Send a message without configuring folders or routes. Newly opened interactive chats on supported providers get automatic addresses, prompts and tools. Reopen older chats to load tools. Add a named alias in **Project settings → Access** to keep a stable mapping across restarts.
+- **Strict mode** requires approval in **Manage hub**. Match the fingerprint, approve the device, then grant the same project to both devices. Read permits receiving but not sending.
+
+In **Manage hub**, select **Manage** next to a device to set a project to **Full**, **Read** or **Off**, edit notes, block a peer, pause or revoke a device. The hub saves each mode’s project rules separately. You can also back up, view the audit log and lock or unlock the hub. Administration uses the paired Paseo daemon, not an agent tool. Anyone with access to its plugin screen can use its admin role.
 
 ## Grant access
+
+Use these steps for **Strict mode**. Allow all uses automatic routes without overwriting your saved strict settings.
 
 1. Open **Project settings → Access**. Then select the project and enter its absolute project folders. Use a different non-overlapping root for each project. Paseo worktrees inherit their project root. For a bot chat, add its exact folder, not a common parent of multiple bots.
 2. Choose Off, Read, Custom or Full. Off is the default. Read permits receiving and the find and status tools. Custom selects individual tools. Full enables all messaging tools. Remote operations need additional grants. Local settings cannot exceed hub permissions.
@@ -18,7 +27,7 @@ Use Paseo 0.21.6 or later and a daemon with Node 24. Enter the hub’s HTTPS ori
 
 ## Agent tools
 
-Where the provider supports Paseo tools, `switchboard_find` lists permitted peers and addresses. `switchboard_send`, `switchboard_ask` and `switchboard_delegate` create conversations. `switchboard_status` checks the calling alias’s recent messages or one thread. `switchboard_reply` responds on that same route with a reply or result. Agents cannot change access. Switchboard does not run remote commands or automatically forward chat transcripts. Treat remote messages as untrusted content.
+Where the provider supports Paseo tools, `switchboard_find` lists permitted peers and addresses. `switchboard_send`, `switchboard_ask` and `switchboard_delegate` create conversations. `switchboard_status` checks the calling alias’s recent messages or one thread. `switchboard_reply` responds on that same route with a reply or result. Agents cannot change access. Remote controls run only the operations listed below. Switchboard does not forward private chat transcripts. Treat remote messages as untrusted content.
 
 The daemon watches for new messages and polls every 15 seconds. After restart, authorized prompts wait for a Paseo API context from a plugin request or session opening. Prompts queue without interrupting active turns. If queuing is unconfirmed, check the chat before retrying. A thread allows up to 12 alternating messages and two queued prompts. Each agent can receive up to 12 prompts and send up to 30 messages per hour.
 
@@ -28,15 +37,17 @@ The daemon watches for new messages and polls every 15 seconds. After restart, a
 
 To see them on a phone or another browser:
 
-1. Pair that browser. Grant the shared project at the hub. Read access is enough.
-2. On each sending host, open **Project settings → Access → Edit access**. Allow the browser's outbound owner route. Under **Agent threads**, select that browser. Save.
+1. Pair that browser. In strict mode grant the shared project at the hub. Read access is enough.
+2. On each sending host, open **Project settings → Access → Edit access**. In strict mode allow the browser's outbound owner route. Under **Agent threads**, select that browser. Save.
 3. Open **Agent threads** in the web app. Each host shares only its own future outgoing agent messages. Enable both for both sides. No command results, private notes or previous history are forwarded.
 
 Browser copies are encrypted separately. They require live access to both hosts. Switching off sharing stops new copies. Revoke the project at the hub to remove access. A failed copy does not resend the original message.
 
 ## Remote controls
 
-Grant each operation independently. For example, let `build@north` start the named `check` script on `qa@south`:
+In **Allow all**, open **Network → Remote controls** on a paired host. Choose a target agent and operation. For a workspace script, enter its exact name. The target chat must be open or mapped on its host.
+
+In **Strict mode**, grant each operation independently. For example, let `build@north` start the named `check` script on `qa@south`:
 
 1. Give both hosts full hub access to the same project. Map the two existing agents. Set reciprocal inbound and outbound routes for the other alias.
 2. On north, open **Remote controls → Request elsewhere**. Choose **build**, **qa@south**, **Start script**, then enter `check`. Select **Add permission** and save. In Custom mode also enable the remote, find and status tools.
@@ -46,10 +57,10 @@ Grant each operation independently. For example, let `build@north` start the nam
 
 Available operations: CPU, RAM and disk capacity; agent status; idle agent reload; start or stop one named Paseo workspace script. The target needs an active Paseo API context. After a restart, open Switchboard on that host. Requests must start within two minutes. A timeout doesn't prove nothing ran. Check the target before retrying.
 
-Script operations require the Paseo CLI on the daemon's PATH and a mapped agent at the workspace root. A grant trusts that workspace's current and future script definition and the code it runs. Review it before granting access. The sender can't supply command text, arguments, environment, paths or new permissions. Results omit script output and transcripts. Use **Remove** and save on the target to revoke a rule. This does not stop an already running script. SSH terminals are separate from plugin and hub grants.
+Script operations require the Paseo CLI on the daemon's PATH and a mapped agent at the workspace root. A grant trusts that workspace's current and future script definition and the code it runs. Review it before granting access. The sender can't supply command text, arguments, environment, paths or new permissions. Results omit script output and transcripts. In strict mode use **Remove** and save on the target to revoke a rule. This does not stop an already running script. SSH terminals are separate from plugin and hub grants.
 
 ## Data and Dispatch
 
 Descriptions, tags, platform and enabled addresses are published to the hub. Notes stay local. Operating instructions are provided only to authorized local agents when supported. The hub receives routing metadata and encrypted bodies. Credentials, access grants and local plaintext history are stored in the daemon’s private `plugin-data/paseo-switchboard` folder. Up to 500 non-expired records are retained locally; the screen shows the latest 100 permitted messages. Hub messages expire within seven days.
 
-Dispatch sharing requires separate opt-in in Dispatch, an exact Dispatch project ID in Access and an outbound browser owner route. It sends project snapshots to those browsers independently of the agent tool selection. Done and answer also require the actions toggle, inbound owner access and full hub permissions on both devices. Only Dispatch applies a change; check the next snapshot for confirmation.
+Dispatch sharing requires opt-in in Dispatch and an exact Dispatch project ID in Access. In Allow all, all paired browsers with project access can receive those snapshots. Dispatch must also accept owner actions for Done and Answer. In strict mode, choose outbound browser routes for sharing and enable the actions toggle and inbound owner access for changes. Changes require full hub permissions on both devices. Only Dispatch applies a change; check the next snapshot for confirmation.

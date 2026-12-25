@@ -20,7 +20,7 @@ export function Pairing({ data, save, busy }: Panel) {
   const [name, setName] = useState("");
   return <View style={{ maxWidth: 540, width: "100%", alignSelf: "center" }}>
     <Card title="Pair this host" icon="Network">
-      <Ink>Generate a one-time code in your hub console.</Ink>
+      <Ink>Use the admin code from setup or a code from Network → Manage hub.</Ink>
       {data.status === "Revoked" && <Ink danger>Host revoked. Local access and messages cleared.</Ink>}
       <Field label="Hub URL" placeholder="https://hub.example.com" value={url} onChangeText={setUrl} keyboardType="url" />
       <Field label="Pairing code" value={code} placeholder="1234-5678" secureTextEntry keyboardType="number-pad"
@@ -39,7 +39,7 @@ export function Connection({ data, save, busy }: Panel) {
   return <Card title={data.self?.name ?? device.name} icon="Monitor">
     <Ink selectable>{device.url}</Ink>
     <Ink muted>Host fingerprint</Ink><Ink selectable>{device.fingerprint}</Ink>
-    {data.status === "Awaiting approval" && <Ink>Match this fingerprint in the hub console. Approve the host and grant a project.</Ink>}
+    {data.status === "Awaiting approval" && <Ink>Strict mode: match this fingerprint in Manage hub and approve the host.</Ink>}
     <Identifier id={device.id} />
     {confirm ? <>
       <Ink danger>Clear local credentials, grants and conversations? Revoke this device at the hub too.</Ink>
@@ -53,7 +53,7 @@ export function Network(panel: Panel & { project: string; compose: (target: Targ
   const { data, project: filter, compose } = panel;
   const peers = data.peers.filter(peer => !filter || Object.hasOwn(peer.projects, filter));
   return <Split>
-    {!peers.length && <Card title="No shared devices" icon="Network"><Ink>Grant this host and another device the same project in the hub console.</Ink></Card>}
+    {!peers.length && <Card title="No shared devices" icon="Network"><Ink>{data.allowAll ? "Pair another device from Manage hub." : "Give both devices the same project in Manage hub."}</Ink></Card>}
     {peers.map(peer => <Card key={peer.id} title={peer.name} icon={peer.kind === "browser" ? "Smartphone" : "Monitor"}>
       <Presence label={[peer.online ? "Online" : "Offline", peer.platform || peer.kind].join(" · ")} online={peer.online} />
       {!!peer.description && <Ink>{peer.description}</Ink>}
@@ -65,9 +65,9 @@ export function Network(panel: Panel & { project: string; compose: (target: Targ
         return <View key={project} style={{ gap: 6 }}>
           <Ink muted>{project} · {peer.projects[project]}</Ink>
           <Row>{[...aliases].map(address => <Button key={address} label={address} icon="Send" disabled={data.paused ||
-            data.self?.projects[project] !== "full" || !grant?.outbound.some(r => r.peer === peer.id && r.address === address)}
+            data.self?.projects[project] !== "full" || (!data.allowAll && !grant?.outbound.some(r => r.peer === peer.id && r.address === address))}
             onPress={() => compose({ project, peer: peer.id, address })} />)}</Row>
-          {grant && <RemoteControls key={data.revision} panel={panel} grant={grant} peer={peer} />}
+          {(data.allowAll || grant) && peer.kind === "host" && <RemoteControls key={data.revision} panel={panel} project={project} grant={grant} peer={peer} />}
         </View>;
       })}
     </Card>)}

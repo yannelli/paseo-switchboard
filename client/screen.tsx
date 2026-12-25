@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { changeRpc, viewRpc } from "../shared/switchboard";
 import { Access } from "./access";
+import { Hub } from "./hub";
 import { Inbox } from "./inbox";
 import { Connection, Network, Pairing, Profile, type Target } from "./network";
 import { Brand, Header, Navigation, Projects, type Queue } from "./navigation";
@@ -62,7 +63,7 @@ function Workspace({ panel, clear }: { panel: Panel; clear: () => void }) {
   const { data, busy, save } = panel;
   const { compact, split, gutter, tone } = useUI();
   const [queue, setQueue] = useState<Queue>("Inbox");
-  const [settings, configure] = useState<"Access" | "Profile" | null>(null);
+  const [settings, configure] = useState<"Access" | "Profile" | "Hub" | null>(null);
   const [filter, setFilter] = useState("");
   const [search, setSearch] = useState<string | null>(null);
   const [id, select] = useState("");
@@ -98,6 +99,8 @@ function Workspace({ panel, clear }: { panel: Panel; clear: () => void }) {
     } else return false;
     return true;
   }));
+  const canManage = data.admin || data.status === "Hub lockdown" || data.paused;
+  if (settings === "Hub") return <Hub key={data.device!.id} panel={panel} back={() => configure(null)} />;
   if (settings) return <>
     <View style={{ ...row, minHeight: 60, gap: 8, paddingHorizontal: gutter - 8, borderBottomWidth: 1, borderColor: tone.divider }}>
       <Button label="Back to Switchboard" icon="ArrowLeft" iconOnly quiet onPress={() => { configure(null); clear(); }} />
@@ -111,6 +114,7 @@ function Workspace({ panel, clear }: { panel: Panel; clear: () => void }) {
           <Button label={data.paused ? "Resume" : "Pause all"} icon={data.paused ? "Play" : "Pause"} disabled={busy}
             onPress={() => save({ action: "pause", paused: !data.paused })} />
         </View>
+        {canManage && <Row><Button label="Manage hub" icon="Settings" onPress={() => configure("Hub")} /></Row>}
         {settings === "Access" ? <Access {...panel} key={data.revision} /> : <Profile {...panel} key={data.revision} />}
       </View>
     </ScrollView>
@@ -128,7 +132,10 @@ function Workspace({ panel, clear }: { panel: Panel; clear: () => void }) {
     {network ? <>
       {!compact && navigation}
       <ScrollView contentContainerStyle={{ padding: gutter, gap: 16 }}>
-        <Ink title>Network</Ink>
+        <View style={{ ...row, justifyContent: "space-between", gap: 8 }}>
+          <Ink title>Network</Ink>
+          {canManage && <Button label="Manage hub" icon="Settings" onPress={() => configure("Hub")} />}
+        </View>
         <Network {...panel} project={project} compose={compose} />
       </ScrollView>
     </> : <View style={{ ...fill, flexDirection: "row", paddingVertical: split ? 16 : 0, paddingRight: split ? 16 : 0 }}>

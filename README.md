@@ -13,11 +13,13 @@ Install this plugin on each Paseo daemon you want to connect. You need a running
    paseo plugin ls paseo-switchboard
    ```
 
-4. Check that the status is **running**. Open **Switchboard** in the sidebar. Follow [Pair a host](OVERVIEW.md#pair-a-host) to set the hub URL, approve the fingerprint and enable specific routes.
+4. Check that the status is **running**. Open **Switchboard** in the sidebar. Follow [Pair a host](OVERVIEW.md#pair-a-host) to enter the hub URL and setup code. With **Allow all**, you can message the next paired device immediately.
 
-For a directory-backed update, replace the plugin files in the same folder and run `paseo plugin reload paseo-switchboard`. Don't add a second copy with the same ID.
+**Upgrading from 0.2.x?** Update the hub first. It switches to **Allow all** once and makes the oldest active Paseo host the admin. Run **Upgrade the Paseo plugin** on each wizard-installed daemon. Use **Network → Manage hub** on the admin host to switch modes or limit a device.
 
-See [Agent threads](OVERVIEW.md#agent-threads) for browser sharing and [Remote controls](OVERVIEW.md#remote-controls) for named workspace scripts and Paseo operations. Both are off by default.
+For a manual directory-backed update, replace the plugin files in the same folder and run `paseo plugin reload paseo-switchboard`. Don't add a second copy with the same ID.
+
+See [Agent threads](OVERVIEW.md#agent-threads) for browser sharing and [Remote controls](OVERVIEW.md#remote-controls) for named workspace scripts and Paseo operations. Thread sharing is optional. Remote controls are enabled in Allow all.
 
 ## Development
 

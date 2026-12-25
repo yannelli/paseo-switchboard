@@ -67,7 +67,7 @@ export function Inbox({ panel, groups, choose, active, settings, searching }: {
 }) {
   const { gutter } = useUI();
   const { data, save, busy } = panel;
-  const enabled = data.projects.some(p => p.mode !== "off" && data.self?.projects[p.project]);
+  const enabled = data.allowAll || data.projects.some(p => p.mode !== "off" && data.self?.projects[p.project]);
   return <>
     <ScrollView style={fill} contentContainerStyle={{ paddingBottom: 24 }}>
       {!groups.length && <View style={{ padding: gutter, gap: 12, alignItems: "flex-start" }}>
