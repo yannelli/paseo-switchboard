@@ -3,6 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useContext, useState } from "react";
 import { View } from "react-native";
 import { modes, project, tools, type Peer, type Project, type Route } from "../shared/switchboard";
+import type { AgentRules } from "../shared/agent-rules";
+import { AgentExceptions } from "./agent-rules";
+import { Folders } from "./folders";
+import { labels } from "./levels";
 import { Permissions } from "./controls";
 import { Button, Card, Field, Host, Ink, Row, Split, Toggle, type Panel } from "./ui";
 
@@ -49,7 +53,10 @@ function Routes({ peers, draft, patch }: { peers: Peer[]; draft: Project; patch:
 function Editor({ data, save, busy, slug, close }: Panel & { slug: string; close: () => void }) {
   const saved = data.projects.find(p => p.project === slug);
   const [draft, set] = useState<Project>(saved ?? { project: slug, roots: [], mode: data.allowAll ? "full" : "off", tools: [], agents: [], inbound: [], outbound: [], permissions: [], observers: [], dispatch: "", actions: false });
-  const [roots, setRoots] = useState(draft.roots.join("\n"));
+  const [roots, setRoots] = useState(draft.roots);
+  const [advanced, expand] = useState(false);
+  const [rules, setRules] = useState<AgentRules>(data.agentRules.find(row => row.project === slug)?.rules ??
+    { fallback: "full", exceptions: [] });
   const [select, setSelect] = useState(-1);
   const [remove, setRemove] = useState(false);
   const patch = (value: Partial<Project>) => {
@@ -62,16 +69,21 @@ function Editor({ data, save, busy, slug, close }: Panel & { slug: string; close
     if (next.project !== draft.project) { next.permissions = []; next.observers = []; }
     set(next);
   };
-  const validation = project.safeParse({ ...draft, roots: roots.split("\n").map(path => path.trim()).filter(Boolean) });
+  const validation = project.safeParse({ ...draft, roots });
+  const exists = !slug && (data.projects.some(p => p.project === draft.project) || Object.hasOwn(data.self?.projects ?? {}, draft.project));
+  const rulesOnly = data.allowAll && !!slug && !saved && !roots.length && !draft.agents.length && !draft.dispatch && !draft.observers.length;
+  const grant = data.self?.projects[draft.project] ?? "off";
   return <View style={{ gap: 16 }}>
     <Row><Button label="Back" icon="ChevronLeft" onPress={close} /><Ink title>{slug || "New project"}</Ink></Row>
     <Split>
       <Card title="Project access" icon="Folder">
         {!saved && <Field label="Hub project slug" value={draft.project} onChangeText={project => patch({ project })} maxLength={63} />}
-        <Ink muted>Hub grant: {data.self?.projects[draft.project] || "none"}</Ink>
-        <Field label="Absolute folders, one per line" multiline value={roots} onChangeText={setRoots} placeholder="/workspace/my-project" />
-        <Ink muted>Paseo worktrees inherit the root. For a bot chat, explicitly add its own folder.</Ink>
-        {data.allowAll ? <Ink muted>Allow all is on. Switch to strict mode to limit tools or routes.</Ink> : <>
+        {exists && <Ink danger>Edit the existing project instead.</Ink>}
+        <Ink>{draft.project && !slug && !exists ? "New hub project" : "Hub access · " + labels[grant]}</Ink>
+        <Folders roots={roots} set={setRoots} />
+        <Ink muted>Paseo worktrees inherit these folders. Only the project slug is shared, not folder paths.</Ink>
+        {draft.project === "general" && data.allowAll && <Ink muted>Unmapped chats use general.</Ink>}
+        {!data.allowAll && <>
         <Row>{modes.map(mode => <Button key={mode} label={mode[0].toUpperCase() + mode.slice(1)} selected={draft.mode === mode}
           onPress={() => patch({ mode })} />)}</Row>
         <Ink muted>{{ off: "No messaging, tools or Dispatch sync.", read: "Receive only. Agents can find and check status. No prompts.",
@@ -81,18 +93,22 @@ function Editor({ data, save, busy, slug, close }: Panel & { slug: string; close
           set={yes => patch({ tools: yes ? [...draft.tools, tool] : draft.tools.filter(t => t !== tool) })} />)}</Row>}
         </>}
       </Card>
-      {!data.allowAll && <Routes draft={draft} peers={data.peers} patch={patch} />}
+      {data.allowAll ? <AgentExceptions {...{ rules, roots }} grant={slug ? grant : "full"} project={draft.project} set={setRules} /> :
+        <Routes draft={draft} peers={data.peers} patch={patch} />}
     </Split>
+    <Row><Button label="Advanced settings" icon={advanced ? "ChevronUp" : "ChevronDown"} selected={advanced} onPress={() => expand(!advanced)} /></Row>
+    {!advanced && !data.allowAll && <Ink muted>Add agent aliases and remote controls in Advanced settings.</Ink>}
+    {advanced && <>
     <Split>
       <Card title="Agents and bot chats" icon="MessagesSquare">
-        <Ink muted>{data.allowAll ? "New interactive chats get tools automatically. Add a named alias for a specific chat." : "Only listed agents receive tools. Allow prompts to queue messages in an existing chat."}</Ink>
+        <Ink muted>{data.allowAll ? "Add a stable alias for a chat. Agent exceptions still apply." : "Only listed agents receive tools. Allow prompts to queue messages in an existing chat."}</Ink>
         {draft.agents.map((agent, index) => {
           const update = (value: Partial<typeof agent>) => patch({ agents: draft.agents.map((a, i) => i === index ? { ...a, ...value } : a) });
           return <View key={index} style={{ gap: 8 }}>
             <Row><Button label={select === index ? "Close picker" : "Choose existing chat"} onPress={() => setSelect(select === index ? -1 : index)} /></Row>
             {select === index && <Agents choose={(agentId, cwd) => {
               update({ agentId, prompt: false });
-              if (!roots.trim()) setRoots(cwd);
+              if (!roots.length) setRoots([cwd]);
               setSelect(-1);
             }} />}
             <Field label="Agent ID" value={agent.agentId} onChangeText={agentId => update({ agentId, prompt: false })} />
@@ -120,9 +136,13 @@ function Editor({ data, save, busy, slug, close }: Panel & { slug: string; close
             set={yes => patch({ observers: yes ? [...draft.observers, id] : draft.observers.filter(o => o !== id) })} />)}
       </Card>
     </Split>
-    {!validation.success && <Ink muted>Enter a project slug, folder and IDs for any agents. Use lowercase letters, numbers, hyphens and underscores for slugs and aliases. The owner alias is reserved.</Ink>}
-    <Row><Button label="Save access" primary disabled={busy || !validation.success}
-      onPress={() => { if (validation.success) save({ action: "project", project: validation.data }, close); }} />
+    </>}
+    {!rulesOnly && !validation.success && <Ink muted>Enter a project slug, folder and IDs for any agents. Use lowercase letters, numbers, hyphens and underscores for slugs and aliases. The owner alias is reserved.</Ink>}
+    <Row><Button label="Save access" primary disabled={busy || exists || (!rulesOnly && !validation.success)}
+      onPress={() => {
+        if (rulesOnly) save({ action: "agent-rules", project: slug, rules }, close);
+        else if (validation.success) save({ action: "project", project: validation.data, ...(data.allowAll ? { rules } : {}) }, close);
+      }} />
       {!!saved && <Button label={remove ? "Confirm removal" : "Remove project"} danger disabled={busy}
         onPress={() => remove ? save({ action: "remove", project: slug }, close) : setRemove(true)} />}</Row>
   </View>;
@@ -132,15 +152,17 @@ export function Access(panel: Panel) {
   const { data } = panel;
   const [edit, setEdit] = useState<string | null>(null);
   if (edit !== null) return <Editor {...panel} slug={edit} close={() => setEdit(null)} />;
-  const slugs = new Set([...Object.keys(data.self?.projects ?? {}), ...data.projects.map(p => p.project)]);
+  const slugs = new Set([...Object.keys(data.self?.projects ?? {}), ...data.projects.map(p => p.project), ...data.agentRules.map(row => row.project)]);
   return <View style={{ gap: 16 }}>
     <Row><Ink title>Project access</Ink><Button label="New project" icon="Plus" onPress={() => setEdit("")} /></Row>
-    <Ink muted>{data.allowAll ? "Allow all is on. No folder or route setup is required to send messages." : "Strict mode. Set hub grants in Manage hub. Reopen agents after changing tools."}</Ink>
+    <Ink muted>{data.allowAll ? "Allow all is on. Map a folder to limit local agents. Manage hub controls device access." : "Strict mode. Set hub grants in Manage hub. Reopen agents after changing tools."}</Ink>
     <Split>{[...slugs].map(slug => {
       const p = data.projects.find(p => p.project === slug);
+      const rules = data.agentRules.find(row => row.project === slug)?.rules;
       return <Card key={slug} title={slug} icon="Folder">
-        <Ink>Local: {data.allowAll ? "full" : p?.mode || "off"} · Hub: {data.self?.projects[slug] || "none"}</Ink>
-        <Ink muted>{data.allowAll ? "All shared routes" : ((p?.agents.length ?? 0) + " agents · " + (p?.inbound.length ?? 0) + " inbound · " + (p?.outbound.length ?? 0) + " outbound")}</Ink>
+        <Ink>Hub: {labels[data.self?.projects[slug] ?? "off"]} · {data.allowAll ? (rules?.fallback === "off" ? "Agent allowlist" :
+          rules?.fallback === "read" ? "Agents read only" : "Allow all agents") : "Local: " + (p?.mode || "off")}</Ink>
+        <Ink muted>{data.allowAll ? (rules?.exceptions.length ?? 0) + " exceptions · " + (p?.roots.length ?? 0) + " folders" : ((p?.agents.length ?? 0) + " agents · " + (p?.inbound.length ?? 0) + " inbound · " + (p?.outbound.length ?? 0) + " outbound")}</Ink>
         <Button label="Edit access" onPress={() => setEdit(slug)} />
       </Card>;
     })}</Split>

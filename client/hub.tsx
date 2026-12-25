@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Image, View } from "react-native";
 import { hubRpc, manageRpc, type Command, type Dashboard, type Request } from "../shared/management";
+import { ProjectDevices } from "./project-devices";
 import { DeviceAccess } from "./device-access";
 import { Button, Card, Ink, Presence, Row, Split, row, useUI, type Panel } from "./ui";
 
@@ -106,6 +107,7 @@ function Overview({ hub, self, busy, manage, open, audit }: {
         </View>)}
       </Card>
     </Split>
+    <Split><ProjectDevices hub={hub} busy={busy} manage={manage} self={self} /></Split>
     <Split>
       <Card title="Access" icon="Shield">
         <Row>
@@ -115,7 +117,7 @@ function Overview({ hub, self, busy, manage, open, audit }: {
             onPress={() => !hub.Strict && manage({ action: "strict", value: "on" })} />
         </Row>
         <Ink muted>{hub.Strict ? "Approve new devices here. Choose projects and routes individually." :
-          "Devices connect immediately with all projects, messaging tools and remote controls."}</Ink>
+          "Devices connect immediately. Project exceptions and device blocks still apply."}</Ink>
       </Card>
       <Card title="Hub activity" icon="Activity">
         <Ink muted>{hub.Pending} queued · {hub.Delivered} delivered · {hub.Expiring} expiring soon</Ink>
