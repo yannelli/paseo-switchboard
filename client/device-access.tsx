@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View } from "react-native";
-import type { Dashboard, Device } from "../shared/management";
+import { deviceName, type Dashboard, type Device } from "../shared/management";
 import { slug } from "../shared/switchboard";
 import { DeviceGrant } from "./project-devices";
 import type { Manage } from "./hub";
@@ -13,6 +13,7 @@ export function DeviceAccess({ hub, device: d, self, busy, manage }: {
   const [notes, setNotes] = useState(d.Notes);
   const [project, setProject] = useState("");
   const [confirm, setConfirm] = useState(false);
+  const [grant, confirmGrant] = useState(false);
   const id = d.ID;
   const others = hub.Devices.filter(p => p.ID !== id && ["active", "paused"].includes(p.Status));
   const names = new Set(hub.Projects);
@@ -21,8 +22,8 @@ export function DeviceAccess({ hub, device: d, self, busy, manage }: {
     <Ink muted>Device fingerprint</Ink>
     <Ink selectable>{d.Fingerprint}</Ink>
   </View>;
-  if (d.Status === "pending") return <Card title="Check fingerprint" icon="Shield">
-    <Ink>Compare with {d.Name} before approving.</Ink>
+  if (d.Status === "pending") return <Card title={d.MCP ? "Approve token" : "Check fingerprint"} icon="Shield">
+    <Ink>{d.MCP ? "Approve this token within ten minutes, then grant project access." : `Compare with ${d.Name} before approving.`}</Ink>
     {fingerprint}
     <Row>
       <Button label="Approve" primary disabled={busy} onPress={() => manage({ action: "approve", id })} />
@@ -31,13 +32,13 @@ export function DeviceAccess({ hub, device: d, self, busy, manage }: {
   </Card>;
   return <>
     <Split>
-      <Card title="Device" icon={d.Kind === "browser" ? "Smartphone" : "Monitor"}>
+      <Card title={d.MCP ? "Agent token" : "Device"} icon={d.MCP ? "KeyRound" : d.Kind === "browser" ? "Smartphone" : "Monitor"}>
         <Ink muted>{[d.Platform || d.Kind, d.Status, d.Admin && "Admin", d.Passkey && "Passkey",
           d.LastSeen ? "Last seen " + new Date(d.LastSeen).toLocaleString() : "Not seen yet"].filter(Boolean).join(" · ")}</Ink>
         {!!d.Description && <Ink>{d.Description}</Ink>}
         {fingerprint}
-        <Field label="Device name" value={name} onChangeText={setName} maxLength={40} />
-        <Row><Button label="Rename" disabled={busy || d.Name === name || !/^[a-zA-Z0-9][a-zA-Z0-9-]{0,39}$/.test(name)}
+        <Field label={d.MCP ? "Token name" : "Device name"} value={name} onChangeText={setName} maxLength={40} />
+        <Row><Button label="Rename" disabled={busy || d.Name === name || !deviceName.safeParse(name).success}
           onPress={() => manage({ action: "rename", id, value: name })} /></Row>
         <Field label="Admin notes" multiline value={notes} onChangeText={setNotes} maxLength={4000} />
         <Row><Button label="Save notes" disabled={busy || d.Notes === notes} onPress={() => manage({ action: "notes", id, value: notes })} /></Row>
@@ -64,19 +65,30 @@ export function DeviceAccess({ hub, device: d, self, busy, manage }: {
           </Row>;
         })}
       </Card>}
-      {self !== id && <Card title="Manage device" icon="Settings">
+      {self !== id && <Card title={d.MCP ? "Manage token" : "Manage device"} icon="Settings">
+        {d.CanManageTokens && (d.TokenManager || d.Status === "active") && <>
+          <Ink muted>Token managers can create, change and revoke any agent token and grant project access.</Ink>
+          {grant ? <Row>
+            <Button label="Cancel" onPress={() => confirmGrant(false)} />
+            <Button label="Allow token management" primary disabled={busy}
+              onPress={() => manage({ action: "token-manager", id, value: "on" })} />
+          </Row> : <Row>
+            <Button label={d.TokenManager ? "Remove token access" : "Enable token management"} disabled={busy}
+              onPress={() => d.TokenManager ? manage({ action: "token-manager", id, value: "off" }) : confirmGrant(true)} />
+          </Row>}
+        </>}
         <Row>
           <Button label={d.Status === "paused" ? "Resume" : "Pause"} disabled={busy}
             onPress={() => manage({ action: d.Status === "paused" ? "resume" : "pause", id })} />
           {d.Push && <Button label="Test push" disabled={busy || hub.Locked || d.Status !== "active"}
             onPress={() => manage({ action: "push-test", id })} />}
-          {d.Kind === "host" && d.Status === "active" &&
+          {!d.MCP && d.Kind === "host" && d.Status === "active" &&
             <Button label={d.Admin ? "Remove admin" : "Make admin"} disabled={busy}
               onPress={() => manage({ action: "admin", id, value: d.Admin ? "off" : "on" })} />}
           <Button label={confirm ? "Confirm revoke" : "Revoke"} danger disabled={busy}
             onPress={() => confirm ? manage({ action: "revoke", id }) : setConfirm(true)} />
         </Row>
-        {confirm && <Ink danger>This removes the device and its messages from the hub.</Ink>}
+        {confirm && <Ink danger>{d.MCP ? "Revoking deletes this token and its messages." : "This removes the device and its messages from the hub."}</Ink>}
       </Card>}
     </Split>
   </>;

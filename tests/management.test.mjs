@@ -97,3 +97,12 @@ test("management is scoped to this pairing and cannot pass arbitrary commands", 
     assert.equal(manageRpc.input.safeParse({ ...input, command }).success, false);
   }
 });
+
+test("token names and browser grants have closed management inputs", () => {
+  const valid = command => manageRpc.input.safeParse({host:"desk",revision:1,command}).success;
+  assert.ok(valid({action:"agent-token",value:"review-1"}));
+  assert.ok(valid({action:"token-manager",id:"phone",value:"on"}));
+  for (const value of [""," agent name ","-bot","a".repeat(41)]) assert.ok(!valid({action:"agent-token",value}));
+  assert.ok(!valid({action:"agent-token",value:"bot",admin:true}));
+  assert.ok(!valid({action:"token-manager",id:"phone",value:"full"}));
+});

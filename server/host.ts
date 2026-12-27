@@ -84,6 +84,7 @@ export class Host {
     const client = pairedClient(this.client, this.store.current.credentials?.id, input.host);
     const result = await manage(client, input);
     if (this.client === client && !result.error) await this.refresh();
+    if (result.token && this.client !== client) throw new Denied("Pairing changed.");
     return result;
   }
 

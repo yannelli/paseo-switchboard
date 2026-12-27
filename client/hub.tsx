@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { Image, View } from "react-native";
 import { hubRpc, manageRpc, type Command, type Dashboard, type Request } from "../shared/management";
 import { ProjectDevices } from "./project-devices";
+import { AgentTokens } from "./agent-tokens";
 import { Updates } from "./updates";
 import { DeviceAccess } from "./device-access";
 import { Button, Card, Ink, Presence, Row, Split, row, useUI, type Panel } from "./ui";
@@ -20,6 +21,7 @@ export function Hub({ panel, back }: { panel: Panel; back: () => void }) {
     refetchInterval: 5000, retry: false, gcTime: 0 });
   const [id, select] = useState("");
   const [updates, showUpdates] = useState(false);
+  const [tokens, showTokens] = useState(false);
   const [audit, showAudit] = useState(false);
   const pending = useRef(false);
   const mutation = useMutation({
@@ -41,17 +43,21 @@ export function Hub({ panel, back }: { panel: Panel; back: () => void }) {
   const master = mutation.variables?.command.action === "master-code";
   const activeCode = (result?.qr || master && result?.message) && data && data.InviteExpires > Date.now() &&
     data.Revision === (mutation.variables?.revision ?? 0) + 1;
-  const close = () => { select(""); showAudit(false); showUpdates(false); mutation.reset(); };
+  const close = () => {
+    select("");
+    if (!device) { showTokens(false); showAudit(false); showUpdates(false); }
+    mutation.reset();
+  };
   return <>
     <View style={{ ...row, minHeight: 60, paddingHorizontal: gutter - 8, gap: 8, borderBottomWidth: 1, borderColor: tone.divider }}>
-      <Button label="Back" iconOnly quiet icon="ArrowLeft" onPress={device || audit || updates ? close : back} />
-      <Ink title lines={1}>{device?.Name ?? (audit ? "Audit log" : updates ? "Updates" : "Manage hub")}</Ink>
+      <Button label="Back" iconOnly quiet icon="ArrowLeft" onPress={device || tokens || audit || updates ? close : back} />
+      <Ink title lines={1}>{device?.Name ?? (audit ? "Audit log" : updates ? "Updates" : tokens ? "Agent tokens" : "Manage hub")}</Ink>
       <View style={{ flex: 1 }} />
-      {!audit && !updates && !device && data && <Button label={compact ? "Pair" : "Pair device"} primary icon="Plus"
+      {!audit && !updates && !tokens && !device && data && <Button label={compact ? "Pair" : "Pair device"} primary icon="Plus"
         disabled={busy || data.Locked} onPress={() => manage({ action: "pair" })} />}
     </View>
     {!!error && <Ink danger style={{ padding: gutter }}>{error}</Ink>}
-    <ScrollView key={id || (updates ? "updates" : String(audit))} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: gutter }}>
+    <ScrollView key={id || (updates ? "updates" : tokens ? "tokens" : String(audit))} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: gutter }}>
       <View style={{ maxWidth: 960, width: "100%", alignSelf: "center", gap: 16 }}>
         {query.isError || query.isPaused ? <Row>
           <Ink danger>Can’t reach hub settings. Use a connected admin host.</Ink>
@@ -61,7 +67,9 @@ export function Hub({ panel, back }: { panel: Panel; back: () => void }) {
           {updates ? <Updates host={host} hub={data} busy={busy} manage={manage} /> :
           audit ? data.Audit.map((line, i) => <Ink selectable key={i}>{line}</Ink>) :
             device ? <DeviceAccess key={device.ID + ":" + data.Revision} device={device} hub={data}
-              self={host} busy={busy} manage={manage} /> : <>
+              self={host} busy={busy} manage={manage} /> :
+            tokens ? <AgentTokens hub={data} host={host} busy={busy} refresh={() => void query.refetch()}
+              open={id => { mutation.reset(); select(id); }} /> : <>
               {activeCode && <Split>
                 <Card>
                   <View style={{ flexDirection: compact ? "column" : "row", alignItems: "center", gap: 16 }}>
@@ -79,7 +87,10 @@ export function Hub({ panel, back }: { panel: Panel; back: () => void }) {
                   </View>
                 </Card>
               </Split>}
-              <Row><Button label="Updates" icon="Download" onPress={() => { mutation.reset(); showUpdates(true); }} /></Row>
+              <Row>
+                <Button label="Agent tokens" icon="KeyRound" onPress={() => { mutation.reset(); showTokens(true); }} />
+                <Button label="Updates" icon="Download" onPress={() => { mutation.reset(); showUpdates(true); }} />
+              </Row>
               <Overview hub={data} self={host} busy={busy} manage={manage}
                 open={id => { mutation.reset(); select(id); }} audit={() => showAudit(true)} />
             </>}
@@ -94,7 +105,7 @@ function Overview({ hub, self, busy, manage, open, audit }: {
 }) {
   const { tone } = useUI();
   const [remove, confirm] = useState(false);
-  const devices = hub.Devices.filter(d => d.Status !== "revoked")
+  const devices = hub.Devices.filter(d => !d.MCP && d.Status !== "revoked")
     .sort((a, b) => Number(b.Status === "pending") - Number(a.Status === "pending"));
   return <>
     <Presence online={!hub.Locked} label={hub.Locked ? "Hub locked" : hub.URL + "  ·  v" + hub.Version} />

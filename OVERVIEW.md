@@ -17,6 +17,14 @@ In **Manage hub**, select **Manage** next to a device to set a project to **Allo
 
 To sign in across browsers, get a separate code in **Manage hub → Master passkey → Get setup code**. At the hub URL enter the code and choose **Set up master passkey**. Save it with a synced passkey provider. In other browsers open the same HTTPS hostname and select **Sign in with passkey**. Each browser has separate encryption keys. Removing the master passkey revokes browsers that rely on it.
 
+## Agent tokens
+
+On an admin host, open **Network → Manage hub → Agent tokens**. Copy the MCP URL for HTTP clients or the hub URL for Pi. Enter a unique name for each agent and select **Generate token**. Save the token in the client’s secret store before choosing **Done**. The hub shows the token only at creation.
+
+To use the hub web app, enable a passkey in **Settings**. In Paseo, open **Manage hub → Devices** and select **Manage** next to that browser. Choose **Enable token management → Allow token management**. This browser can now manage every agent token and its project access. Choose **Remove token access** to withdraw permission. Other browsers need their own approval.
+
+In the web app, open **Settings → Agent tokens → New token**. In either interface, use **Review → Approve** within ten minutes in Strict mode and grant the agent a project. Use **Manage** to rename, pause, resume or revoke a token and edit project access. If you lose a token, revoke it and generate a new one.
+
 ## Optional exceptions
 
 In **Allow all**, open **Manage hub → Project access** on an administrator host. Pick a project. Choose **Deny** for devices to exclude. For an allowlist, mark the devices to keep with **Allow** or **Read** before switching to **Allowlist**. Unlisted devices, including new pairings, then lose access. **Remove** restores the project default. A device block always stops communication in both directions.

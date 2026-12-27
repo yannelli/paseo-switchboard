@@ -255,3 +255,45 @@ test("external agents exchange messages with Paseo and each other until revoked"
   assert.equal((await post(one,"ping")).status,401);
   assert.equal((await call(two,"find",{peer:first.self})).items.length,0);
 });
+
+test("Paseo admin creates and manages a named token without returning it again", async t => {
+  const { cli, code, url } = await startHub(t);
+  const west = await pair(url, code, "west", "host");
+  const a = await startHost(t, west, "idle");
+  t.after(() => a.host.stop());
+  const dashboard = () => a.host.hub(west.id);
+  const change = async command => a.host.manage({host: west.id, revision: (await dashboard()).Revision, command});
+  assert.equal((await dashboard()).AgentTokens, true);
+  const { token, message, error } = await change({ action: "agent-token", value: "Review-Bot" });
+  assert.equal(error, "");
+  assert.equal(message, "");
+  assert.ok(token?.startsWith("sb1_"));
+  const ping = async () => (await fetch(url + "/mcp", { method: "POST", headers: {
+    Authorization: "Bearer " + token, "Content-Type": "application/json",
+  }, body: JSON.stringify({jsonrpc:"2.0",id:1,method:"ping"}) })).status;
+  assert.equal(await ping(), 200);
+  const data = await dashboard();
+  assert.ok(!JSON.stringify(data).includes(token));
+  assert.ok(!cli("status").includes(token));
+  const device = data.Devices.find(d => d.Name === "review-bot");
+  assert.ok(device.MCP);
+  assert.equal(device.Admin, false);
+  assert.match((await change({action:"agent-token", value:"review-bot"})).error, /already in use/);
+  const id = device.ID;
+  await change({ action: "rename", id, value: "review" });
+  assert.equal((await dashboard()).Devices.find(d => d.ID === id).Name, "review");
+  await change({ action: "pause", id });
+  assert.equal(await ping(), 403);
+  await change({ action: "resume", id });
+  assert.equal(await ping(), 200);
+  await change({ action: "revoke", id });
+  assert.equal(await ping(), 401);
+  await change({ action: "strict", value: "on" });
+  const pending = await change({ action: "agent-token", value: "strict-agent" });
+  assert.ok(pending.token);
+  const strict = (await dashboard()).Devices.find(d => d.Name === "strict-agent");
+  assert.equal(strict.Status, "pending");
+  await change({ action: "approve", id: strict.ID });
+  await change({ action: "grant", id: strict.ID, project: "general", value: "read" });
+  assert.equal((await dashboard()).Devices.find(d => d.ID === strict.ID).Projects.general, "read");
+});

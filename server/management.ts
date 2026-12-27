@@ -17,6 +17,7 @@ export async function manage(client: Client, { revision, command }: Request) {
     const status = (error as { status?: number }).status;
     return { message: "", error: status === 409 ? "Hub settings changed. Check the latest values." :
       status === 403 || status === 401 ? "Use a paired admin host." :
+      status === 422 ? "That name is already in use. Choose another." :
       status === 400 ? "Check the device and settings." :
       status === 503 ? "Hub locked." : "Change unconfirmed. Refresh before retrying." };
   }

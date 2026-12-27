@@ -54,7 +54,7 @@ export function Updates({ host, hub, busy, manage }: { host: string; hub: Dashbo
     checking={query.isFetching} failed={query.isError} disabled={busy || hub.Locked}
     active={active} check={() => void query.refetch()} />;
   if (!nodes) return <>{card}<Ink>This hub has no plugin queue. Upgrade the hub first.</Ink></>;
-  const hosts = hub.Devices.filter(d => d.Kind === "host" && d.Status !== "revoked");
+  const hosts = hub.Devices.filter(d => d.Kind === "host" && !d.MCP && d.Status !== "revoked");
   const all = hosts.filter(d => d.Status === "active" && nodes[d.ID]?.Enrolled).map(d => d.ID);
   const picked = all.filter(id => selected.includes(id));
   const target = picked.length ? picked : all;
