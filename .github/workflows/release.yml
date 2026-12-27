@@ -1,0 +1,72 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HUB: yannelli/paseo-switchboard-hub
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node scripts/version.mjs --check "$GITHUB_REF_NAME"
+      - run: npm run typecheck
+      - run: npm test
+      - run: scripts/pack.sh dist
+
+      # Lockstep releases publish the hub first so updaters never install a plugin ahead of its hub.
+      - name: Wait for matching hub release
+        run: |
+          if ! gh api "repos/$HUB/git/ref/tags/$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "No hub tag $GITHUB_REF_NAME. Releasing the plugin alone."
+            exit 0
+          fi
+          for _ in $(seq 90); do
+            if gh release view "$GITHUB_REF_NAME" -R "$HUB" --json isDraft --jq '.isDraft' 2>/dev/null | grep -qx false; then
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "Hub release $GITHUB_REF_NAME was not published within 30 minutes." >&2
+          exit 1
+
+      - name: Publish
+        run: |
+          previous=$(git describe --tags --abbrev=0 --match 'v*.*.*' "$GITHUB_REF_NAME^" 2>/dev/null || true)
+          git log --no-merges --format='- %s' "${previous:+$previous..}$GITHUB_REF_NAME" | grep -v '^- chore(release):' > notes.md || true
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest --title "Switchboard $GITHUB_REF_NAME" \
+            --notes-file notes.md dist/paseo-switchboard.zip dist/SHA256SUMS
+
+      # The hub updater installs only the latest stable release with one uploaded ZIP and a matching digest.
+      - name: Verify published release
+        run: |
+          digest="sha256:$(cut -d' ' -f1 dist/SHA256SUMS)"
+          size=$(stat -c %s dist/paseo-switchboard.zip)
+          for _ in $(seq 10); do
+            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg tag "$GITHUB_REF_NAME" --arg digest "$digest" --argjson size "$size" '
+              .tag_name == $tag and .draft == false and .prerelease == false and
+              ([.assets[] | select(.name == "paseo-switchboard.zip")] as $zip |
+                ($zip | length) == 1 and $zip[0].state == "uploaded" and $zip[0].digest == $digest and $zip[0].size == $size)' >/dev/null; then
+              exit 0
+            fi
+            sleep 6
+          done
+          echo "Latest release does not match the local build." >&2
+          exit 1
