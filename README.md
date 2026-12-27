@@ -39,6 +39,10 @@ Upgrade the hub manually first, then bootstrap the Switchboard plugin on each ho
 
 ## Development
 
-Use `npm ci`, `npm run typecheck`, and `npm test`. The ZIP needs only the files listed by `npm pack --dry-run`. The daemon supplies the SDK and UI dependencies. Keep `server/version.ts` in sync with the package version. Keep `server/device.js` identical to the hub's `web/device.js`.
+Use `npm ci`, `npm run typecheck`, and `npm test`. The ZIP needs only the files listed by `npm pack --dry-run`. The daemon supplies the SDK and UI dependencies. Keep `server/device.js` identical to the hub's `web/device.js`.
+
+### Release
+
+Run `npm version patch` (or `minor`) on `main`, then `git push origin main --follow-tags`. The version script updates `server/version.ts`. The tag starts the Release workflow, which runs the checks, builds `paseo-switchboard.zip` with `scripts/pack.sh`, publishes it as the latest release and checks its GitHub digest. If the hub has the same tag, the workflow waits for that hub release first. For a release with a matching hub version, use the hub's `scripts/release.sh`. Setup kits and enrolled updaters install the latest plugin release, so a plugin-only release needs no new hub kit.
 
 Run `SWITCHBOARD_BINARY=/path/to/switchboard node --test tests/communication.mjs` with a local Hub build to verify agent tools and delivery between two synthetic hosts on loopback.
