@@ -10,7 +10,7 @@ export function routes(state: State, p: Project): Route[] {
   if (!state.allowAll) return [...p.inbound, ...p.outbound];
   return state.peers.flatMap(peer => {
     if (!Object.hasOwn(peer.projects, p.project)) return [];
-    const names = new Set(["owner", ...peer.endpoints.filter(e => e.project === p.project).map(e => e.address)]);
+    const names = new Set([...(peer.external ? [] : ["owner"]), ...peer.endpoints.filter(e => e.project === p.project).map(e => e.address)]);
     return [...names].map(address => ({ peer: peer.id, address }));
   });
 }

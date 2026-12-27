@@ -17,6 +17,7 @@
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true
   },
+  "exclude": ["pi"],
   "include": [
     "**/*.ts",
     "**/*.tsx"

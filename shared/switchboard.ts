@@ -53,6 +53,7 @@ const endpoint = z.object({
   status: z.enum(["running", "idle"]).optional(),
 });
 const peer = z.object({
+  external: z.boolean().optional(),
   id: z.string(), name: z.string(), kind: z.enum(["browser", "host"]), online: z.boolean(), seen: z.number(),
   description: z.string(), tags: z.array(z.string()), platform: z.string(), endpoints: z.array(endpoint),
   projects: z.record(z.string(), z.enum(["read", "full"])),

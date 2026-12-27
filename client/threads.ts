@@ -17,7 +17,7 @@ export function age(created: number): string {
 export function targets(data: View, project: string) {
   if (data.allowAll) return data.peers.flatMap(peer => Object.keys(peer.projects).flatMap(slug => {
     if ((project && project !== slug) || data.self?.projects[slug] !== "full") return [];
-    const aliases = new Set(["owner", ...peer.endpoints.filter(e => e.project === slug).map(e => e.address)]);
+    const aliases = new Set([...(peer.external ? [] : ["owner"]), ...peer.endpoints.filter(e => e.project === slug).map(e => e.address)]);
     return [...aliases].map(alias => ({ project: slug, peer: peer.id, address: alias, name: address(peer.name, alias === "owner" ? alias :
       peer.endpoints.find(e => e.project === slug && e.address === alias)?.title || alias) }));
   }));
@@ -52,6 +52,7 @@ export function inbox(data: View, project: string, search: string, work: boolean
   const terms = search.toLowerCase().trim().split(/\s+/);
   for (const e of data.entries) {
     if (project && project !== e.project) continue;
+    if (e.peer === data.self?.id && e.local > e.address) continue;
     const betweenAgents = e.local !== "owner" && e.address !== "owner" && !["remote", "remote-result"].includes(e.kind);
     if (betweenAgents !== agents) continue;
     const id = JSON.stringify([e.project, e.peer, e.address, e.local, e.thread]);
@@ -63,7 +64,7 @@ export function inbox(data: View, project: string, search: string, work: boolean
   for (const [id, rows] of groups) {
     if (work && !rows.some(r => ["ask", "delegate", "action", "result", "remote", "remote-result"].includes(r.kind))) continue;
     const latest = rows[rows.length - 1];
-    const remote = data.peers.find(p => p.id === latest.peer);
+    const remote = latest.peer === data.self?.id ? data.self : data.peers.find(p => p.id === latest.peer);
     if (!remote) continue;
     const peer = address(remote.name, latest.address);
     const text = [peer, data.self?.name ?? "", latest.project, latest.local, ...rows.flatMap(r => [r.title, r.text, r.kind])].join(" ").toLowerCase();

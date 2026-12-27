@@ -127,7 +127,7 @@ export function readOnly(peer: Peer, project: string, address: string): boolean 
 }
 
 export function advertises(peer: Peer, project: string, address: string): boolean {
-  return Object.hasOwn(peer.projects, project) && (address === "owner" || (peer.kind === "host" &&
+  return Object.hasOwn(peer.projects, project) && (address === "owner" && !peer.external || (peer.kind === "host" &&
     peer.endpoints.some(e => e.project === project && e.address === address)));
 }
 

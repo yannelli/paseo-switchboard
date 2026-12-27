@@ -63,14 +63,14 @@ export function Network(panel: Panel & { project: string; compose: (target: Targ
       <Identifier id={peer.id} />
       {Object.keys(peer.projects).filter(slug => !filter || slug === filter).map(project => {
         const grant = data.projects.find(p => p.project === project && p.mode !== "off" && p.mode !== "read");
-        const aliases = new Set(["owner", ...peer.endpoints.filter(e => e.project === project).map(e => e.address)]);
+        const aliases = new Set([...(peer.external ? [] : ["owner"]), ...peer.endpoints.filter(e => e.project === project).map(e => e.address)]);
         return <View key={project} style={{ gap: 6 }}>
           <Ink muted>{project} · {peer.projects[project]}</Ink>
           <Row>{[...aliases].map(address => <Button key={address} label={address === "owner" ? address :
             peer.endpoints.find(e => e.project === project && e.address === address)?.title || address} icon="Send" disabled={data.paused ||
             data.self?.projects[project] !== "full" || (!data.allowAll && !grant?.outbound.some(r => r.peer === peer.id && r.address === address))}
             onPress={() => compose({ project, peer: peer.id, address })} />)}</Row>
-          {(data.allowAll || grant) && peer.kind === "host" && <RemoteControls key={data.revision} panel={panel} project={project} grant={grant} peer={peer} />}
+          {(data.allowAll || grant) && !peer.external && peer.kind === "host" && <RemoteControls key={data.revision} panel={panel} project={project} grant={grant} peer={peer} />}
         </View>;
       })}
     </Card>)}

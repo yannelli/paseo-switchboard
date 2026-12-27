@@ -16,7 +16,7 @@ export function permit(state: State, project: ActiveProject, local: string, dire
     request: Remote): Permission | undefined {
   if ((local !== "owner" && !project.agents.some(a => a.address === local)) ||
       project.readers?.has(local) || readOnly(state.self, project.project, local) || state.self.kind !== "host" || !advertises(state.self, project.project, local) ||
-      !state.peers.some(peer => peer.id === request.peer && peer.kind === "host") ||
+      !state.peers.some(peer => peer.id === request.peer && !peer.external && peer.kind === "host") ||
       !routeAllowed(state, project, request, true) || !routeAllowed(state, project, request, false)) return;
   if (state.allowAll) {
     if ((direction === "inbound" ? local : request.address) === "owner" ||

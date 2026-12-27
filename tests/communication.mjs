@@ -56,6 +56,9 @@ async function startHost(t, credentials, status) {
   const { store, api, agent, queued } = fixture(t);
   store.update({ credentials, projects: [] });
   Object.assign(agent, { id: "session-" + credentials.name, status, activeTurn: status === "running", title: "Review " + credentials.name });
+  agent.workspaceId = "workspace-" + credentials.name;
+  api.workspaces = { list: async () => ({ entries: [{ id: agent.workspaceId, name: "Work " + credentials.name,
+    workspaceDirectory: agent.cwd }], pageInfo: {} }) };
   api.agents.list = async () => ({ entries: [{ agent }], pageInfo: {} });
   const host = new Host(store);
   host.attach(api);
@@ -165,6 +168,10 @@ test("two plugin hosts exchange messages, questions, delegations and replies thr
     assert.ok(recipient.inbound && recipient.outbound && recipient.online);
     assert.equal(recipient.status, "running");
     assert.equal(recipient.peer, east.id);
+    const workspace = (await a.run("find", { peer: east.id })).workspaces[0];
+    assert.equal(workspace.name, "Work east");
+    assert.equal(workspace.id, recipient.workspace);
+    assert.equal((await a.run("find", { peer: east.id, address: recipient.address })).endpoints.length, 1);
     assert.doesNotMatch(JSON.stringify(recipient), /session-east|cwd|transcript/);
     for (const [i, tool] of ["send", "ask", "delegate"].entries()) {
       const { thread } = await a.run(tool, { peer: recipient.peer, address: recipient.address, title: "Check", text: "Synthetic " + tool });
@@ -197,4 +204,43 @@ test("two plugin hosts exchange messages, questions, delegations and replies thr
     a.host.stop();
     b.host.stop();
   }
+});
+
+test("external agents exchange messages with Paseo and each other until revoked", async t => {
+  const { cli, code, url } = await startHub(t);
+  const west = await pair(url, code, "west", "host");
+  const a = await startHost(t, west, "running");
+  t.after(() => a.host.stop());
+  a.host.store.update({ profile: { ...a.host.store.current.profile, senderPriority: true } });
+  const one = cli("agent-token", "external-one"), two = cli("agent-token", "external-two");
+  const post = (token, method, params) => fetch(url + "/mcp", {
+    method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  });
+  const call = async (token, key, args = {}) => {
+    const res = await post(token, "tools/call", { name: "switchboard_" + key, arguments: args });
+    assert.equal(res.status, 200);
+    const { result } = await res.json();
+    assert.ok(result.structuredContent, JSON.stringify(result));
+    return result.structuredContent;
+  };
+  assert.equal((await post("sb1_wrong", "ping")).status, 401);
+  assert.equal((await (await post(one, "initialize", {protocolVersion:"2025-11-25"})).json()).result.serverInfo.name, "switchboard");
+  assert.equal((await (await post(one, "tools/list")).json()).result.tools.length, 4);
+  const first = await call(one, "find", { query: "Review west" });
+  assert.equal(first.items.length, 1);
+  const target = first.items[0].endpoint;
+  const { thread } = await call(one, "send", { peer: west.id, address: target.address, title: "Review", text: "Hi", priority: "steer" });
+  await until(() => a.queued.length === 1, "Missing MCP message");
+  assert.equal(a.queued[0][1].activeTurnBehavior, "steer");
+  await a.run("reply", { thread, text: "Received", kind: "reply" });
+  assert.deepEqual((await call(one, "status", {thread})).entries.map(e => e.text), ["Hi","Received"]);
+  const second = await call(two, "find", {peer:first.self});
+  assert.equal(second.items[0].endpoint.address, "agent");
+  const sent = await call(two, "send", { peer:first.self,address:"agent",title:"Review",text:"External" });
+  await call(one, "reply", {thread:sent.thread,text:"Reply"});
+  assert.deepEqual((await call(two, "status")).entries.map(e => e.text), ["External","Reply"]);
+  cli("revoke", first.self);
+  assert.equal((await post(one,"ping")).status,401);
+  assert.equal((await call(two,"find",{peer:first.self})).items.length,0);
 });

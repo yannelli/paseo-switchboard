@@ -23,6 +23,12 @@ Use **New message** to reach existing running and idle chats in Allow all. For a
 
 See [Agent threads](OVERVIEW.md#agent-threads) for browser sharing and [Remote controls](OVERVIEW.md#remote-controls) for named workspace scripts and Paseo operations. Thread sharing is optional. Remote controls are enabled in Allow all.
 
+## Agent messages
+
+Upgrade the hub first. Install the plugin on each daemon and reopen chats that need the new tools. Existing pairings, strict grants and exceptions stay in place. With **Allow all**, agents can find and message interactive chats on their own host and paired hosts. Open **Project settings → Profile** on the receiving host to choose **Next turn**, **Steer** or **Interrupt**. **Allow sender priority** lets a sending agent override that choice per message.
+
+For standalone Pi and other HTTP MCP clients, follow [Pair an external agent](https://github.com/yannelli/paseo-switchboard-hub#pair-an-external-agent). Each client needs its own token.
+
 ## Node updates
 
 On a paired administrator host open **Network → Manage hub → Updates**. Choose **Check hub** before installing plugins. If a newer stable hub is available, use **WSL Compose upgrade** on a stock installation or **Verify setup kit** for local upgrades. The Compose command runs on the Docker host under the owner’s control. Confirm the installed version and health after the upgrade.

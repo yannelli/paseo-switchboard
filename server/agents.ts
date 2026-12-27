@@ -63,7 +63,7 @@ function definitions(host: Host, project: Project, agentId: string, alias: strin
         });
         const page = endpoints.slice(offset, offset + 50);
         const controls = blockedRemote || !agentTools(session.state, p, alias).includes("remote") ? [] : session.state.allowAll
-          ? page.filter(e => !e.local && e.address !== "owner" && e.inbound && e.outbound)
+          ? page.filter(e => !e.local && !hosts.get(e.peer)?.external && e.address !== "owner" && e.inbound && e.outbound)
               .map(({ peer, address }) => ({ peer, address, operations }))
           : p.permissions.filter(rule =>
             permit(session.state, p, alias, "outbound", rule) === rule);
@@ -71,13 +71,15 @@ function definitions(host: Host, project: Project, agentId: string, alias: strin
       }),
     outgoing("send", "Send a project message."), outgoing("ask", "Ask one project question."),
     outgoing("delegate", "Request scoped work. This does not grant access or confirm execution."),
-    tool("status", "Check your latest messages or one thread. Sent means accepted by the hub, not completed.",
-      z.strictObject({ thread: id.optional() }), async ({ thread }, ctx) => {
+    tool("status", "List your threads and messages or get details for one thread. Use offset to page back. Sent means accepted by the hub, not completed.",
+      z.strictObject({ thread: id.optional(), offset: z.number().int().nonnegative().optional() }), async ({ thread, offset = 0 }, ctx) => {
         const session = await host.session();
         const p = await scope(session, slug, "status", caller(ctx));
         const entries = host.store.current.entries.filter(e => e.agentId === agentId && e.local === alias && e.project === slug &&
           (!thread || e.thread === thread) && e.expires > Date.now() && routeAllowed(session.state, p, e, e.incoming));
-        return { entries: entries.slice(-12).map(e => entry.parse(e)) };
+        const end = Math.max(0, entries.length - offset);
+        const page = entries.slice(Math.max(0, end - 12), end).map(e => entry.parse(e));
+        return { entries: page, threads: [...new Set(page.map(e => e.thread))], nextOffset: end > 12 ? offset + 12 : null };
       }),
     tool("remote", "Request one granted host operation from switchboard_find. Start/stop use the exact named Paseo script. Check switchboard_status for results. Never retry an unconfirmed action automatically.",
       remote, (data, ctx) => host.send(slug, data, caller(ctx))),

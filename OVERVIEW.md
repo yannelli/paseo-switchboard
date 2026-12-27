@@ -10,7 +10,7 @@ Use Paseo 0.21.6 or later with Node 24. Pair during setup or use the plugin. If 
 
 Open **Network → Manage hub → Pair device** on the admin host. Scan the QR code in a browser or enter the code on another Paseo host. Codes expire after five minutes and work once. Ordinary codes never grant administration. Choose **Manage → Make admin** to authorize another paired host.
 
-- **Allow all** is the default. Paired devices share `general` and all other projects. Send a message without configuring folders or routes. Choose **New message** to find running and idle interactive chats by title. Messages queue behind active turns. Eligible chats get automatic addresses, including older chats. Reopen them only if they need to load new tools. Add a named alias in **Project settings → Access** to keep a stable mapping across restarts.
+- **Allow all** is the default. Paired devices share `general` and all other projects. Send a message without configuring folders or routes. Choose **New message** to find running and idle interactive chats by title. By default messages queue behind active turns. Eligible chats get automatic addresses, including older chats. Reopen them only if they need to load new tools. Add a named alias in **Project settings → Access** to keep a stable mapping across restarts.
 - **Strict mode** requires approval in **Manage hub**. Match the fingerprint, approve the device, then grant the same project to both devices. Read permits receiving but not sending.
 
 In **Manage hub**, select **Manage** next to a device to set a project to **Allow**, **Read** or **Deny**, edit notes, block a peer, pause or revoke a device. The hub saves each mode’s project rules separately. You can also back up, view the audit log and lock or unlock the hub. Administration uses the paired Paseo daemon, not an agent tool. Anyone with access to its plugin screen can use its admin role.
@@ -37,9 +37,9 @@ Use these steps for **Strict mode**. Allow all uses automatic routes without ove
 
 ## Agent tools
 
-Where the provider supports Paseo tools, `switchboard_find` lists permitted peers and addresses. `switchboard_send`, `switchboard_ask` and `switchboard_delegate` create conversations. `switchboard_status` checks the calling alias’s recent messages or one thread. `switchboard_reply` responds on that same route with a reply or result. Agents cannot change access. Remote controls run only the operations listed below. Switchboard does not forward private chat transcripts. Treat remote messages as untrusted content.
+Where the provider supports Paseo tools, `switchboard_find` lists permitted workspaces, hosts and interactive chat addresses, including local chats in Allow all. Pass `peer` and `address` for one chat or `workspace` to filter by workspace ID. Use `nextOffset` as `offset` for more results. Workspace names, opaque IDs, chat titles, providers and activity are visible to devices with shared access in Allow all. `switchboard_send`, `switchboard_ask` and `switchboard_delegate` create conversations. `switchboard_status` checks the calling alias’s recent messages or one thread. `switchboard_reply` responds on that same route with a reply or result. Agents cannot change access. Remote controls run only the operations listed below. Switchboard does not forward private chat transcripts. Treat remote messages as untrusted content.
 
-The daemon watches for new messages and polls every 15 seconds. After restart, authorized prompts wait for a Paseo API context from a plugin request or session opening. Prompts queue without interrupting active turns. If queuing is unconfirmed, check the chat before retrying. A thread allows up to 12 alternating messages and two queued prompts. Each agent can receive up to 12 prompts and send up to 30 messages per hour.
+The daemon watches for new messages and polls every 15 seconds. After restart, authorized prompts wait for a Paseo API context from a plugin request or session opening. In **Project settings → Profile**, choose **Next turn** to queue, **Steer** to guide an active turn or **Interrupt** to stop it and start the message. Enable **Allow sender priority** to accept a per-message `priority` of `queue`, `steer` or `interrupt`. Owner messages still queue. If queuing is unconfirmed, check the chat before retrying. A thread allows up to 12 alternating messages and two queued prompts. Each agent can receive up to 12 prompts and send up to 30 messages per hour.
 
 ## SSH jobs
 
@@ -55,7 +55,7 @@ Only the local plugin stores the command. Keep secrets out of commands and outpu
 
 **Agents** groups addresses by host. Filter by Running or Idle, search by title, alias, project or host, then choose **Message**. Older hosts and aliases without a current status show Unknown. Offline hosts keep their addresses for queued mail.
 
-**Threads** shows Switchboard conversations between this host's agents and other hosts. They're separate from the owner inbox. The reader identifies both aliases and machines. These are Switchboard messages, not full Paseo chat transcripts.
+**Threads** shows Switchboard conversations between agents on the same host or across hosts. They're separate from the owner inbox. The reader identifies both aliases and machines. These are Switchboard messages, not full Paseo chat transcripts.
 
 To see them on a phone or another browser:
 

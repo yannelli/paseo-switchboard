@@ -56,4 +56,7 @@ test("local chat lookup, delivery policy and private replies", async t => {
   await host.refresh();
   assert.deepEqual(queued.at(-1), [second.id, "interrupt"]);
   assert.equal(sent.length, 0);
+  const status = await a("status", {});
+  assert.equal(status.threads.length, 2);
+  assert.deepEqual((await a("status", { offset: 1 })).threads, [thread]);
 });

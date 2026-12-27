@@ -16,7 +16,7 @@ export function Permissions({ draft, peers, patch }: {
   const [operation, choose] = useState<Permission["operation"]>("capacity");
   const [script, setScript] = useState("");
   const inbound = direction === "inbound";
-  const hosts = peers.filter(peer => peer.kind === "host" && peer.projects[draft.project] === "full");
+  const hosts = peers.filter(peer => !peer.external && peer.kind === "host" && peer.projects[draft.project] === "full");
   const routes = draft.outbound.filter(r => (inbound || r.address !== "owner") &&
     hosts.some(p => p.id === r.peer) && draft.inbound.some(i => i.address === r.address && i.peer === r.peer));
   const aliases = draft.agents.map(a => a.address).filter(Boolean);
