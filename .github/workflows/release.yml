@@ -52,20 +52,22 @@ jobs:
           previous=$(git describe --tags --abbrev=0 --match 'v*.*.*' "$GITHUB_REF_NAME^" 2>/dev/null || true)
           git log --no-merges --format='- %s' "${previous:+$previous..}$GITHUB_REF_NAME" | grep -v '^- chore(release):' > notes.md || true
           gh release create "$GITHUB_REF_NAME" --verify-tag --latest --title "Switchboard $GITHUB_REF_NAME" \
-            --notes-file notes.md dist/paseo-switchboard.zip dist/SHA256SUMS
+            --notes-file notes.md dist/paseo-switchboard.zip dist/switchboard.ts dist/SHA256SUMS
 
       # The hub updater installs only the latest stable release with one uploaded ZIP and a matching digest.
       - name: Verify published release
         run: |
-          digest="sha256:$(cut -d' ' -f1 dist/SHA256SUMS)"
-          size=$(stat -c %s dist/paseo-switchboard.zip)
           for _ in $(seq 10); do
-            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg tag "$GITHUB_REF_NAME" --arg digest "$digest" --argjson size "$size" '
-              .tag_name == $tag and .draft == false and .prerelease == false and
-              ([.assets[] | select(.name == "paseo-switchboard.zip")] as $zip |
-                ($zip | length) == 1 and $zip[0].state == "uploaded" and $zip[0].digest == $digest and $zip[0].size == $size)' >/dev/null; then
-              exit 0
-            fi
+            gh api "repos/$GITHUB_REPOSITORY/releases/latest" > latest.json
+            ok=true
+            jq -e --arg tag "$GITHUB_REF_NAME" '.tag_name == $tag and .draft == false and .prerelease == false and
+              ([.assets[] | select(.name == "paseo-switchboard.zip")] | length) == 1' latest.json >/dev/null || ok=false
+            while read -r sum name; do
+              jq -e --arg name "$name" --arg digest "sha256:$sum" \
+                '[.assets[] | select(.name == $name and .state == "uploaded" and .digest == $digest)] | length == 1' \
+                latest.json >/dev/null || ok=false
+            done < dist/SHA256SUMS
+            if $ok; then exit 0; fi
             sleep 6
           done
           echo "Latest release does not match the local build." >&2
