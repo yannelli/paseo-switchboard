@@ -32,9 +32,11 @@ export class Host {
   private sending = false;
   private stopped = false;
 
-  constructor(readonly store = new Store()) {}
+  // Paseo 0.22 closes a handler's context.paseo when the handler returns. Background sync needs server.paseo.
+  constructor(readonly store = new Store(), private readonly serviceApi?: Api) {}
 
   start(): void {
+    this.api ??= this.serviceApi;
     const { credentials } = this.store.current;
     if (credentials) {
       this.client = connect(credentials);
@@ -55,6 +57,7 @@ export class Host {
   }
 
   attach(api: Api): void {
+    if (this.serviceApi) return;
     const waiting = !this.api;
     this.api = api;
     if (waiting && (this.state?.allowAll || this.store.current.entries.some(e => e.status === "Waiting for Paseo"))) void this.refresh();
