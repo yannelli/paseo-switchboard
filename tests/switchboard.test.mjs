@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, statSync, symlinkSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fixture, load } from "./fixture.mjs";
 
@@ -76,6 +77,24 @@ test("separate inbound and outbound routes and per-browser Dispatch isolation", 
   state.self.projects.atlas = "read";
   assert.equal(routeAllowed(state, p, route, false), false);
   assert.equal(routeAllowed(state, p, route, true), true);
+});
+
+test("store tightens the data folder Paseo creates with the default umask", t => {
+  const home = mkdtempSync(join(tmpdir(), "switchboard-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const dir = join(home, "plugin-data", "paseo-switchboard");
+  mkdirSync(dir, { recursive: true });
+  chmodSync(dir, 0o755);
+  const store = new Store(home);
+  assert.equal(statSync(dir).mode & 0o777, 0o700);
+  store.update({ paused: true });
+  assert.equal(new Store(home).current.paused, true);
+  if (!process.getuid) return;
+  const linked = join(home, "linked");
+  mkdirSync(join(home, "elsewhere"), { mode: 0o700 });
+  mkdirSync(join(linked, "plugin-data"), { recursive: true });
+  symlinkSync(join(home, "elsewhere"), join(linked, "plugin-data", "paseo-switchboard"));
+  assert.throws(() => new Store(linked), /private data folder/);
 });
 
 test("store before ack, restore waiting prompts, and never repeat a queued event", async t => {

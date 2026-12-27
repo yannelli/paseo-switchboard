@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -34,9 +34,11 @@ export class Store {
     this.dir = join(home, "plugin-data", "paseo-switchboard");
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     const dir = lstatSync(this.dir);
-    if (!dir.isDirectory() || (process.getuid && (dir.uid !== process.getuid() || dir.mode & 0o077))) {
+    if (!dir.isDirectory() || (process.getuid && dir.uid !== process.getuid())) {
       throw new Error("Switchboard needs a private data folder.");
     }
+    // Paseo creates plugin-data/<id> with the default umask before this runs, and mkdirSync keeps an existing mode.
+    if (process.getuid && dir.mode & 0o077) chmodSync(this.dir, 0o700);
     this.path = join(this.dir, "host.json");
     try {
       const file = lstatSync(this.path);
