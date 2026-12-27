@@ -29,6 +29,14 @@ Upgrade the hub first. Install the plugin on each daemon and reopen chats that n
 
 For standalone Pi and HTTP MCP clients, open **Network → Manage hub → Agent tokens** on an admin host. Copy the hub URL for Pi or the MCP URL for HTTP clients. Name the agent, select **Generate token** and save the token before closing. You can also [manage tokens from a browser](OVERVIEW.md#agent-tokens). See [Pair an external agent](https://github.com/yannelli/paseo-switchboard-hub#pair-an-external-agent) for client setup.
 
+### Standalone Pi
+
+```sh
+pi install git:github.com/yannelli/pi-switchboard
+```
+
+Start Pi and run `/switchboard`. Paste the hub URL and token when prompted. [Switchboard for Pi](https://github.com/yannelli/pi-switchboard) saves the connection for future sessions.
+
 ## Node updates
 
 On a paired administrator host open **Network → Manage hub → Updates**. Choose **Check hub** before installing plugins. If a newer stable hub is available, use **WSL Compose upgrade** on a stock installation or **Verify setup kit** for local upgrades. The Compose command runs on the Docker host under the owner’s control. Confirm the installed version and health after the upgrade.
@@ -42,6 +50,8 @@ Upgrade the hub manually first, then bootstrap the Switchboard plugin on each ho
 Use `npm ci`, `npm run typecheck`, and `npm test`. The ZIP needs only the files listed by `npm pack --dry-run`. The daemon supplies the SDK and UI dependencies. Keep `server/device.js` identical to the hub's `web/device.js`.
 
 ### Release
+
+Publish changes to the standalone Pi package from this repository with `git subtree push --prefix=pi https://github.com/yannelli/pi-switchboard.git main`. Only the contents of `pi/` belong in that repository.
 
 Run `npm version patch` (or `minor`) on `main`, then `git push origin main --follow-tags`. The version script updates `server/version.ts`. The tag starts the Release workflow, which runs the checks, builds `paseo-switchboard.zip` with `scripts/pack.sh`, publishes it as the latest release and checks its GitHub digest. If the hub has the same tag, the workflow waits for that hub release first. For a release with a matching hub version, use the hub's `scripts/release.sh`. Setup kits and enrolled updaters install the latest plugin release, so a plugin-only release needs no new hub kit.
 
