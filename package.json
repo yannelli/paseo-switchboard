@@ -1,0 +1,15 @@
+{
+  "name": "pi-switchboard",
+  "version": "0.1.0",
+  "description": "Send and receive Switchboard messages from Pi and Pi Rust.",
+  "type": "module",
+  "private": true,
+  "repository": "github:yannelli/pi-switchboard",
+  "keywords": ["pi-package", "pi-extension", "switchboard"],
+  "pi": {
+    "extensions": ["./index.ts"]
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}
