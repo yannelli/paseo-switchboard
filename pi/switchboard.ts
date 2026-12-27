@@ -1,4 +1,4 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 type Entry = { incoming: boolean; delivered: boolean; priority?: string; thread: string; kind: string };
@@ -18,16 +18,30 @@ const definitions = [
   ["reply", "Reply on the original incoming thread.", { thread: Type.String(), text: Type.String(), priority }],
 ] as const;
 
-export default function switchboard(pi: ExtensionAPI): void {
-  const { SWITCHBOARD_URL: origin, SWITCHBOARD_TOKEN: token, SWITCHBOARD_DELIVERY: delivery,
-    SWITCHBOARD_SENDER_PRIORITY: senderPriority } = process.env;
-  if (!origin || !token) return;
-  const url = new URL(origin);
+export type Connection = { url: URL; token: string };
+
+export function hubURL(value: string): URL {
+  const url = new URL(value);
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
   if ((url.protocol !== "https:" && !(local && url.protocol === "http:")) ||
-      url.username || url.password || url.search || url.hash || url.pathname !== "/") throw new Error("Use the Switchboard HTTPS origin.");
+      url.username || url.password || url.search || url.hash || !["/", "/mcp", "/mcp/"].includes(url.pathname)) {
+    throw new Error("Use the Switchboard HTTPS origin.");
+  }
+  return new URL(url.origin);
+}
 
+// The standalone release file also works without the Git package's setup command.
+export default function switchboard(pi: ExtensionAPI): void {
+  const { SWITCHBOARD_URL: origin, SWITCHBOARD_TOKEN: token } = process.env;
+  if (origin && token) registerSwitchboard(pi, { url: hubURL(origin), token });
+}
+
+export function registerSwitchboard(pi: ExtensionAPI, connection?: Connection):
+  (next: Connection | undefined, ctx: ExtensionContext) => void {
+  const { SWITCHBOARD_DELIVERY: delivery, SWITCHBOARD_SENDER_PRIORITY: senderPriority } = process.env;
   async function call(tool: string, args: unknown, signal?: AbortSignal): Promise<Page> {
+    if (!connection) throw new Error("Run /switchboard to connect.");
+    const { url, token } = connection;
     const timeout = AbortSignal.timeout(15000);
     const response = await fetch(new URL("/mcp", url), {
       method: "POST", redirect: "error", signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
@@ -53,8 +67,10 @@ export default function switchboard(pi: ExtensionAPI): void {
 
   let stop: AbortController | undefined;
   pi.on("session_shutdown", () => stop?.abort());
-  pi.on("session_start", (_event, ctx) => {
+  pi.on("session_start", (_event, ctx) => start(ctx));
+  function start(ctx: ExtensionContext): void {
     stop?.abort();
+    if (!connection) return;
     stop = new AbortController();
     const { signal } = stop;
     let after = 0;
@@ -77,8 +93,13 @@ export default function switchboard(pi: ExtensionAPI): void {
         if (!signal.aborted && !warned) ctx.ui.notify("Switchboard unavailable. Check the hub and token.", "warning");
         warned = true;
       }
-      if (!signal.aborted) setTimeout(poll, 5000).unref();
+      if (!signal.aborted) setTimeout(poll, 5000).unref?.();
     }
     void poll();
-  });
+  }
+
+  return (next: Connection | undefined, ctx: ExtensionContext): void => {
+    connection = next;
+    start(ctx);
+  };
 }
