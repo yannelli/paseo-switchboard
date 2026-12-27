@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { priority, entry, profile, project, projectRules, sshJob } from "../shared/switchboard";
-import type { Credentials, Event, Workspace } from "./device.js";
+import type { Credentials, Event, Workspace, Chat } from "./device.js";
 
 const record = entry.extend({
   priority: priority.optional(), agentId: z.string().nullable(), seq: z.number(), remote: z.custom<Event>().optional(), action: z.custom<Event>().optional(),
@@ -26,6 +26,7 @@ export function initial(revision = 0): Data {
 
 export class Store {
   readonly dir: string;
+  chats: Chat[] = [];
   workspaces: Workspace[] = [];
   readonly opened = new Map<string, { project: string; address: string; title: string; workspace?: string; provider?: string; status: "running" | "idle" }>();
   private readonly path: string;

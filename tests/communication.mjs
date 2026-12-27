@@ -59,7 +59,10 @@ async function startHost(t, credentials, status) {
   agent.workspaceId = "workspace-" + credentials.name;
   api.workspaces = { list: async () => ({ entries: [{ id: agent.workspaceId, name: "Work " + credentials.name,
     workspaceDirectory: agent.cwd }], pageInfo: {} }) };
-  api.agents.list = async () => ({ entries: [{ agent }], pageInfo: {} });
+  api.agents.list = async ({ filter }) => ({ entries: [{ agent }, ...(filter.includeArchived ? [
+    { agent: { ...agent, id: "archived", title: "Past work", archivedAt: "today" } },
+    { agent: { ...agent, id: "child", title: "Research", labels: { "paseo.parent-agent-id": agent.id } } },
+  ] : [])], pageInfo: {} });
   const host = new Host(store);
   host.attach(api);
   host.start();
@@ -168,7 +171,12 @@ test("two plugin hosts exchange messages, questions, delegations and replies thr
     assert.ok(recipient.inbound && recipient.outbound && recipient.online);
     assert.equal(recipient.status, "running");
     assert.equal(recipient.peer, east.id);
-    const workspace = (await a.run("find", { peer: east.id })).workspaces[0];
+    const directory = await a.run("find", { peer: east.id });
+    const workspace = directory.workspaces[0];
+    assert.deepEqual(directory.threads.map(t => t.status).sort(), ["archived", "running", "subagent"]);
+    const archived = directory.threads.find(t => t.status === "archived");
+    assert.ok(!directory.endpoints.some(e => e.address === archived.address));
+    assert.equal((await a.run("find", { peer: east.id, address: archived.address })).threads[0].title, "Past work");
     assert.equal(workspace.name, "Work east");
     assert.equal(workspace.id, recipient.workspace);
     assert.equal((await a.run("find", { peer: east.id, address: recipient.address })).endpoints.length, 1);
@@ -229,6 +237,9 @@ test("external agents exchange messages with Paseo and each other until revoked"
   assert.equal((await (await post(one, "tools/list")).json()).result.tools.length, 4);
   const first = await call(one, "find", { query: "Review west" });
   assert.equal(first.items.length, 1);
+  const historical = await call(one, "find", {query:"Past work"});
+  assert.equal(historical.items[0].thread.status, "archived");
+  assert.equal(historical.items[0].outbound, false);
   const target = first.items[0].endpoint;
   const { thread } = await call(one, "send", { peer: west.id, address: target.address, title: "Review", text: "Hi", priority: "steer" });
   await until(() => a.queued.length === 1, "Missing MCP message");

@@ -14,8 +14,8 @@ function endpoint(state: State, entry: Endpoint, read: boolean): Endpoint[] {
 }
 
 async function publish(client: Client, state: State, profile: Profile): Promise<void> {
-  const { description, tags, platform, endpoints, workspaces } = state.self;
-  if (isDeepStrictEqual(profile, { description, tags, platform, endpoints, ...(workspaces ? { workspaces } : {}) })) return;
+  const { description, tags, platform, endpoints, workspaces, chats } = state.self;
+  if (isDeepStrictEqual(profile, { description, tags, platform, endpoints, ...(workspaces ? { workspaces } : {}), ...(chats ? { chats } : {}) })) return;
   await client.publish(profile);
   Object.assign(state.self, profile);
 }
@@ -76,5 +76,7 @@ export async function publishRoster({ store, state, client, check }: Session, ap
   check();
   const workspaces = state.allowAll && state.directory && !paused
     ? store.workspaces.filter(w => Object.hasOwn(state.self.projects, w.project) && !state.excluded?.includes(w.project)) : [];
-  await publish(client, state, { description, tags, platform: platform(), endpoints, ...(workspaces.length ? { workspaces } : {}) });
+  const chats = state.allowAll && state.chatDirectory && !paused
+    ? store.chats.filter(c => Object.hasOwn(state.self.projects, c.project) && !state.excluded?.includes(c.project)) : [];
+  await publish(client, state, { description, tags, platform: platform(), endpoints, ...(chats.length ? { chats } : {}), ...(workspaces.length ? { workspaces } : {}) });
 }

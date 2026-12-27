@@ -3,9 +3,10 @@ export type Credentials={url:string,id:string,token:string,privateKey:import("no
 export type Body={priority?:"queue"|"steer"|"interrupt",title:string,text:string,itemId?:string,revision?:number,actions?:boolean,status?:string,owner?:string,url?:string,history?:string[],action?:'done'|'answer',note?:string,ref?:string}
 export type Workspace={project:string,id:string,name:string}
 export type Endpoint={workspace?:string,provider?:string,readOnly?:boolean,project:string,address:string,title:string,status?:"running"|"idle",capabilities:string[]}
-export type Profile={workspaces?:Workspace[],description:string,tags:string[],platform:string,endpoints:Endpoint[]}
+export type Chat={project:string,address:string,title:string,status:string,workspace?:string,provider?:string}
+export type Profile={chats?:Chat[],workspaces?:Workspace[],description:string,tags:string[],platform:string,endpoints:Endpoint[]}
 export type Peer=Profile & {external?:boolean,id:string,name:string,kind:'host'|'browser',key:string,online:boolean,seen:number,projects:Record<string,'read'|'full'>}
-export type State={directory?:boolean,updates?:boolean,endpointStatus?:boolean,endpointReadOnly?:boolean,excluded?:string[]|null,allowAll?:boolean,admin?:boolean,self:Peer,peers:Peer[],vapid:string,passkey:boolean}
+export type State={chatDirectory?:boolean,directory?:boolean,updates?:boolean,endpointStatus?:boolean,endpointReadOnly?:boolean,excluded?:string[]|null,allowAll?:boolean,admin?:boolean,self:Peer,peers:Peer[],vapid:string,passkey:boolean}
 export type Message={to:string,project:string,source:string,target:string,kind:Kind,body:Body,thread?:string,id?:string,ttl?:number}
 export type Event=Required<Omit<Message,'ttl'>> & {from:string,created:number,expires:number,seq:number,delivered:boolean}
 export function pair(url:string,code:string,name:string,kind:Credentials["kind"]):Promise<Credentials>

@@ -13,7 +13,7 @@ export async function listWorkspaces(store: Store, state: State, api: Api): Prom
   const result: Workspace[] = [];
   let cursor: string | undefined;
   do {
-    const { entries, pageInfo } = await api.workspaces.list({ page: { limit: 100, cursor } });
+    const { entries, pageInfo } = await api.workspaces.list({ includeBackground: true, page: { limit: 100, cursor } });
     for (const ws of entries) {
       if (ws.archivingAt) continue;
       try {

@@ -45,23 +45,27 @@ async function destination(store: Store, state: State, api: Api, agent: Actor & 
 
 type SessionInfo = {
   status: string; archivedAt?: string | null; background?: boolean; internal?: boolean;
-  providerUnavailable?: boolean; parentAgentId?: string | null;
+  labels?: Record<string, string>; providerUnavailable?: boolean; parentAgentId?: string | null;
 };
+
+function isSubagent(agent: SessionInfo): boolean {
+  return !!(agent.parentAgentId || agent.labels?.["paseo.parent-agent-id"]?.trim());
+}
 
 export function eligible<T extends SessionInfo>(agent: T): agent is T & { status: "running" | "idle" } {
   return !agent.background && !agent.internal && !agent.archivedAt && !agent.providerUnavailable &&
-    !agent.parentAgentId && (agent.status === "running" || agent.status === "idle");
+    !isSubagent(agent) && (agent.status === "running" || agent.status === "idle");
 }
 
-export async function* interactiveAgents(api: Api) {
+async function* listAgents(api: Api, all: boolean) {
   let cursor: string | undefined;
   do {
     const { entries, pageInfo } = await api.agents.list({
-      filter: { statuses: ["idle", "running"], excludeSubagents: true, includeArchived: false },
-      includeBackground: false, order: "updated_at", page: { limit: 100, cursor },
+      filter: all ? { includeArchived: true, includeBackground: true, excludeSubagents: false } : { statuses: ["idle", "running"], excludeSubagents: true, includeArchived: false },
+      includeBackground: all, order: "updated_at", page: { limit: 100, cursor },
     });
     for (const { agent } of entries) {
-      if (eligible(agent)) yield agent;
+      if (!agent.internal) yield agent;
     }
     const after = pageInfo.hasMore ? pageInfo.nextCursor ?? undefined : undefined;
     if (after && after === cursor) throw new Error("Paseo repeated an agent page");
@@ -69,17 +73,29 @@ export async function* interactiveAgents(api: Api) {
   } while (cursor);
 }
 
+export async function* interactiveAgents(api: Api) {
+  for await (const agent of listAgents(api, false)) if (eligible(agent)) yield agent;
+}
+
 // Publish only interactive destinations. Never fetch a transcript or publish a folder.
 export async function discover(store: Store, state: State, api: Api, check: () => void): Promise<void> {
   if (!state.allowAll) return;
   const next: Store["opened"] = new Map();
-  for await (const agent of interactiveAgents(api)) {
+  const chats: Store["chats"] = [];
+  for await (const agent of listAgents(api, !!state.chatDirectory)) {
     check();
     try {
       const entry = await destination(store, state, api, agent);
-      if (entry) next.set(agent.id, { ...entry, status: agent.status,
+      if (!entry) continue;
+      const details = { ...entry,
         ...(state.directory && agent.workspaceId ? { workspace: workspaceKey(agent.workspaceId) } : {}),
-        ...(state.directory && agent.provider ? { provider: agent.provider } : {}) });
+        ...(state.directory && agent.provider ? { provider: agent.provider } : {}) };
+      if (eligible(agent)) next.set(agent.id, { ...details, status: agent.status });
+      else if (state.chatDirectory) {
+        const status = agent.archivedAt ? "archived" : isSubagent(agent) ? "subagent" :
+          agent.background ? "background" : agent.providerUnavailable ? "unavailable" : agent.status;
+        chats.push({ ...details, status });
+      }
     } catch (error) {
       // Old worktrees can be removed while their chats still exist in Paseo.
       if (!(error instanceof Denied)) throw error;
@@ -88,6 +104,7 @@ export async function discover(store: Store, state: State, api: Api, check: () =
   }
   const workspaces = await listWorkspaces(store, state, api);
   check();
+  store.chats = chats.sort((a, b) => a.address.localeCompare(b.address));
   store.workspaces = workspaces;
   store.opened.clear();
   for (const [id, entry] of next) store.opened.set(id, entry);
