@@ -1,6 +1,7 @@
-import { operationNames, type Compose, type Entry, type Project, type Remote, type Reply, type Tool } from "../shared/switchboard";
+import { randomUUID } from "node:crypto";
+import { priority, operationNames, type Compose, type Entry, type Project, type Remote, type Reply, type Tool } from "../shared/switchboard";
 import { advertises, agentTools, authorizeActor, Denied, readOnly, routeAllowed, type Actor, type Api } from "./access";
-import type { connect, Event, State } from "./device.js";
+import type { connect, Event, Message, State } from "./device.js";
 import { eligible, projectsFor } from "./projects";
 import { share } from "./observe";
 import { accepts, permit } from "./remote";
@@ -17,7 +18,7 @@ export function sameRoute(a: Entry, b: Entry): boolean {
 }
 
 function matchesThread(entries: RecordEntry[], row: RecordEntry): boolean {
-  const history = entries.filter(e => e.thread === row.thread && e.expires > Date.now());
+  const history = entries.filter(e => e.thread === row.thread && e.local === row.local && e.expires > Date.now());
   if (starts.includes(row.kind)) return row.thread === row.id && !history.length;
   const last = history.at(-1);
   return responses.includes(row.kind) && history.length < 12 && !!last && last.incoming !== row.incoming &&
@@ -26,7 +27,7 @@ function matchesThread(entries: RecordEntry[], row: RecordEntry): boolean {
 
 function record(event: Event, incoming: boolean, agentId: string | null): RecordEntry {
   const { id, thread, project, kind, seq, created, expires, source, target, body } = event;
-  return { id, thread, project, kind, seq, created, expires, agentId, incoming, title: body.title, text: body.text,
+  return { id, thread, project, kind, seq, created, expires, agentId, incoming, priority: priority.safeParse(body.priority).data, title: body.title, text: body.text,
     local: incoming ? target : source, address: incoming ? source : target, peer: incoming ? event.from : event.to,
     status: incoming ? "Inbox" : event.delivered ? "Received" : "Sent" };
 }
@@ -116,23 +117,38 @@ export async function transmit(session: Session, slug: string, input: Compose | 
   const agentId = caller?.agent.id ?? null;
   const source = caller?.alias ?? "owner";
   const reply = "thread" in input;
-  const prior = reply ? entries.findLast(e => e.thread === input.thread && e.expires > Date.now()) : undefined;
+  const prior = reply ? entries.findLast(e => e.thread === input.thread && e.local === source && e.expires > Date.now()) : undefined;
   if (reply && (!prior || !prior.incoming || prior.agentId !== agentId || prior.local !== source ||
       prior.project !== slug || !routeAllowed(state, p, prior, true) ||
       !matchesThread(entries, { ...prior, incoming: false, kind: input.kind }))) throw new Denied("No open reply on this thread.");
   const route = reply ? prior! : input;
-  if (!advertises(state.self, slug, source) || !routeAllowed(state, p, route, false)) throw new Denied("Route not allowed.");
+  if (!advertises(state.self, slug, source) || !routeAllowed(state, p, { ...route, local: source }, false)) throw new Denied("Route not allowed.");
   if ("operation" in input && !permit(state, p, source, "outbound", input)) throw new Denied("Remote control not granted.");
+  const local = route.peer === state.self.id;
+  if (local && (!agentId || "operation" in input)) throw new Denied("Choose another agent.");
   if (agentId) {
     if (limits.filter(l => !l.inbound && l.agentId === agentId && l.at > Date.now() - 3600000).length >= 30) {
       throw new Denied("Hourly send limit reached.");
     }
     store.update({ limits: [...limits, { agentId, at: Date.now(), inbound: false, thread: prior?.thread ?? "" }] });
   }
-  const event = await client.send({ project: slug, source, target: route.address, to: route.peer,
+  const packet: Message = { project: slug, source, target: route.address, to: route.peer,
     kind: "operation" in input ? "remote" : input.kind,
     thread: prior?.thread, body: "operation" in input ? { title: operationNames[input.operation], text: input.script || "Remote request",
-      ref: input.operation, owner: input.script, revision: Date.now() + 120_000 } : { title: reply ? prior!.title : input.title, text: input.text } });
+      ref: input.operation, owner: input.script, revision: Date.now() + 120_000 } : { title: reply ? prior!.title : input.title, text: input.text,
+        ...(agentId && input.priority ? { priority: input.priority } : {}) } };
+  if (local) {
+    const target = p.agents.find(a => a.address === route.address);
+    if (!target) throw new Denied("Recipient unavailable.");
+    const id = randomUUID();
+    const event: Event = { ...packet, id, thread: packet.thread ?? id, from: state.self.id, seq: 0,
+      created: Date.now(), expires: Date.now() + 604800000, delivered: true };
+    const incoming = record(event, true, target.agentId);
+    if (canPrompt(state, p, incoming)) incoming.status = "Waiting for Paseo";
+    store.update({ entries: [...entries, record(event, false, agentId), { ...incoming, id: id + "-local" }] });
+    return { thread: event.thread, id, status: "Received" };
+  }
+  const event = await client.send(packet);
   check();
   const row = record(event, false, agentId);
   if (!store.current.entries.some(e => e.id === event.id)) store.update({ entries: [...store.current.entries, row] });
@@ -168,7 +184,9 @@ export async function prompt(session: Session, api: Api, row: RecordEntry): Prom
     "Only respond within existing local instructions. If authorized, use switchboard_reply on this thread; never start a new thread in response. Do not answer a result or error.",
     JSON.stringify({ thread: row.thread, project: row.project, from: row.peer, source: row.address, kind: row.kind, title: row.title, text: row.text }),
   ].join("\n");
-  await handle.send(message, { activeTurnBehavior: "queue", messageId: `switchboard:${row.id}` });
+  const { delivery = "queue", senderPriority } = store.current.profile;
+  const activeTurnBehavior = row.address === "owner" ? "queue" : senderPriority && row.priority ? row.priority : delivery;
+  await handle.send(message, { activeTurnBehavior, messageId: `switchboard:${row.id}` });
   check();
   store.setStatus(row.id, "Queued");
 }

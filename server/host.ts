@@ -223,7 +223,9 @@ export class Host {
     this.sending = true;
     const client = this.client;
     try {
-      return await transmit(await this.session(), project, input, caller);
+      const result = await transmit(await this.session(), project, input, caller);
+      if (result.status === "Received") void this.refresh();
+      return result;
     } catch (error) {
       if (client === this.client && (error as { status?: number })?.status === 401) this.failure(error);
       throw error;

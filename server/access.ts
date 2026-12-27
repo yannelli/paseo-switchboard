@@ -132,8 +132,9 @@ export function advertises(peer: Peer, project: string, address: string): boolea
 }
 
 export function routeAllowed(state: State, p: ActiveProject, route: Route & { local?: string }, inbound: boolean): boolean {
-  const peer = state.peers.find(other => other.id === route.peer);
-  return !!peer && peer.id !== state.self.id && p.mode !== "off" && Object.hasOwn(state.self.projects, p.project) &&
+  const local = route.peer === state.self.id;
+  const peer = local ? state.self : state.peers.find(other => other.id === route.peer);
+  return !!peer && (!local || !!state.allowAll && route.address !== "owner" && route.local !== "owner" && route.local !== route.address) && p.mode !== "off" && Object.hasOwn(state.self.projects, p.project) &&
     (inbound ? peer.projects[p.project] === "full" && !readOnly(peer, p.project, route.address) :
       !p.readers?.has(route.local ?? "owner") && p.mode !== "read" && state.self.projects[p.project] === "full") &&
     (state.allowAll || includes(inbound ? p.inbound : p.outbound, peer.id, route.address)) && advertises(peer, p.project, route.address);

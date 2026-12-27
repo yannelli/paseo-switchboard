@@ -40,8 +40,10 @@ export const project = z.strictObject({
 });
 export type Project = z.infer<typeof project>;
 export type Route = z.infer<typeof destination>;
+export const priority = z.enum(["queue", "steer", "interrupt"]);
 export const profile = z.strictObject({
   description: z.string().trim().max(1024), tags: z.array(z.string().trim().min(1).max(80)).max(32),
+  delivery: priority.optional(), senderPriority: z.boolean().optional(),
   notes: z.string().max(4000), instructions: z.string().max(4000),
 });
 export type Profile = z.infer<typeof profile>;
@@ -71,8 +73,8 @@ export const view = z.object({
   status: z.string(), warning: z.string(), admin: z.boolean(), allowAll: z.boolean(),
 });
 export type View = z.infer<typeof view>;
-export const compose = destination.extend({ kind: z.enum(["message", "ask", "delegate"]), title, text: content });
-export const reply = z.strictObject({ thread: id, text: content, kind: z.enum(["reply", "result"]) });
+export const compose = destination.extend({ priority: priority.optional(), kind: z.enum(["message", "ask", "delegate"]), title, text: content });
+export const reply = z.strictObject({ priority: priority.optional(), thread: id, text: content, kind: z.enum(["reply", "result"]) });
 export type Compose = z.infer<typeof compose>;
 export type Reply = z.infer<typeof reply>;
 const change = z.discriminatedUnion("action", [

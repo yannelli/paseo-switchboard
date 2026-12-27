@@ -1,3 +1,4 @@
+import { listWorkspaces, workspaceKey } from "./workspaces";
 import { createHash } from "node:crypto";
 import { agentAccess, type AgentRules } from "../shared/agent-rules";
 import type { Project, Route } from "../shared/switchboard";
@@ -76,14 +77,18 @@ export async function discover(store: Store, state: State, api: Api, check: () =
     check();
     try {
       const entry = await destination(store, state, api, agent);
-      if (entry) next.set(agent.id, { ...entry, status: agent.status });
+      if (entry) next.set(agent.id, { ...entry, status: agent.status,
+        ...(state.directory && agent.workspaceId ? { workspace: workspaceKey(agent.workspaceId) } : {}),
+        ...(state.directory && agent.provider ? { provider: agent.provider } : {}) });
     } catch (error) {
       // Old worktrees can be removed while their chats still exist in Paseo.
       if (!(error instanceof Denied)) throw error;
     }
     if (next.size > 3700) throw new Error("Too many agent addresses");
   }
+  const workspaces = await listWorkspaces(store, state, api);
   check();
+  store.workspaces = workspaces;
   store.opened.clear();
   for (const [id, entry] of next) store.opened.set(id, entry);
 }

@@ -14,8 +14,8 @@ function endpoint(state: State, entry: Endpoint, read: boolean): Endpoint[] {
 }
 
 async function publish(client: Client, state: State, profile: Profile): Promise<void> {
-  const { description, tags, platform, endpoints } = state.self;
-  if (isDeepStrictEqual(profile, { description, tags, platform, endpoints })) return;
+  const { description, tags, platform, endpoints, workspaces } = state.self;
+  if (isDeepStrictEqual(profile, { description, tags, platform, endpoints, ...(workspaces ? { workspaces } : {}) })) return;
   await client.publish(profile);
   Object.assign(state.self, profile);
 }
@@ -65,6 +65,8 @@ export async function publishRoster({ store, state, client, check }: Session, ap
       const read = p.mode === "read" || !!p.readers?.has(address);
       endpoints.push(...endpoint(state, { project: p.project, address, title: open?.title || address,
         capabilities: read ? ["message", "ask", "delegate"] : capabilities,
+        ...(state.directory && open?.workspace ? { workspace: open.workspace } : {}),
+        ...(state.directory && open?.provider ? { provider: open.provider } : {}),
         ...(state.endpointStatus && open ? { status: open.status } : {}) }, read));
     }
   }
@@ -72,5 +74,7 @@ export async function publishRoster({ store, state, client, check }: Session, ap
   endpoints.sort((a, b) => a.project.localeCompare(b.project) || Number(b.address === "owner") - Number(a.address === "owner") ||
     a.address.localeCompare(b.address));
   check();
-  await publish(client, state, { description, tags, platform: platform(), endpoints });
+  const workspaces = state.allowAll && state.directory && !paused
+    ? store.workspaces.filter(w => Object.hasOwn(state.self.projects, w.project) && !state.excluded?.includes(w.project)) : [];
+  await publish(client, state, { description, tags, platform: platform(), endpoints, ...(workspaces.length ? { workspaces } : {}) });
 }

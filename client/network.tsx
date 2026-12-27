@@ -3,7 +3,7 @@ import { View } from "react-native";
 import type { Route } from "../shared/switchboard";
 import { SSH } from "./ssh";
 import { RemoteControls } from "./controls";
-import { Button, Card, Field, Ink, Presence, Row, Split, type Panel } from "./ui";
+import { Button, Card, Field, Ink, Presence, Row, Split, Toggle, type Panel } from "./ui";
 
 export type Target = Route & { project: string };
 
@@ -87,6 +87,14 @@ export function Profile(panel: Panel) {
       <Field label="Description" multiline maxLength={1024} value={profile.description} onChangeText={description => setProfile({ ...profile, description })} />
       <Field label="Tags" placeholder="design, reviews" value={tags} onChangeText={setTags} />
       <Field label="Private notes" multiline maxLength={4000} value={profile.notes} onChangeText={notes => setProfile({ ...profile, notes })} />
+      <Ink>Agent message delivery</Ink>
+      <Row>{(["queue", "steer", "interrupt"] as const).map(delivery =>
+        <Button key={delivery} selected={(profile.delivery ?? "queue") === delivery}
+          label={{ queue: "Next turn", steer: "Steer", interrupt: "Interrupt" }[delivery]}
+          onPress={() => setProfile({ ...profile, delivery })} />)}</Row>
+      <Toggle label="Allow sender priority" value={!!profile.senderPriority}
+        set={senderPriority => setProfile({ ...profile, senderPriority })} />
+      {profile.senderPriority && <Ink muted>Sending agents can override delivery and interrupt a running turn.</Ink>}
       <Field label="Operating instructions" multiline maxLength={4000} value={profile.instructions} onChangeText={instructions => setProfile({ ...profile, instructions })} />
       <Ink muted>Instructions go only to authorized local agents when their sessions open. Notes stay on this host.</Ink>
       <Button label="Save profile" primary disabled={busy} onPress={() => save({ action: "profile", profile: {
