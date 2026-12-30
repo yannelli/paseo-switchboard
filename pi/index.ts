@@ -4,6 +4,8 @@ import { checkConnection, loadConnection, saveConnection, settingsFile, validTok
 import { hubURL, registerSwitchboard, type Connection } from "./switchboard.ts";
 
 export default function install(pi: ExtensionAPI): void {
+  // Paseo's Switchboard plugin registers the same tools and Pi exits on duplicate names.
+  if (process.env.PASEO_AGENT_ID) return;
   const file = settingsFile();
   const { SWITCHBOARD_URL: origin, SWITCHBOARD_TOKEN: token } = process.env;
   const fromEnv = !!(origin || token);

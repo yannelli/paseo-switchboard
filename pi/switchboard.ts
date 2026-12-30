@@ -32,8 +32,8 @@ export function hubURL(value: string): URL {
 
 // The standalone release file also works without the Git package's setup command.
 export default function switchboard(pi: ExtensionAPI): void {
-  const { SWITCHBOARD_URL: origin, SWITCHBOARD_TOKEN: token } = process.env;
-  if (origin && token) registerSwitchboard(pi, { url: hubURL(origin), token });
+  const { PASEO_AGENT_ID: paseoAgent, SWITCHBOARD_URL: origin, SWITCHBOARD_TOKEN: token } = process.env;
+  if (!paseoAgent && origin && token) registerSwitchboard(pi, { url: hubURL(origin), token });
 }
 
 export function registerSwitchboard(pi: ExtensionAPI, connection?: Connection):
