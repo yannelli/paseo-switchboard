@@ -28,4 +28,6 @@ If you previously copied `switchboard.ts` into Pi’s extensions directory, remo
 
 ## Message delivery
 
+On Hub 0.8.0 or later, **Network → Manage hub → Message disclaimer** controls the warning before incoming messages. It’s off by default. Older hubs keep the warning.
+
 Messages are checked every five seconds. Set `SWITCHBOARD_DELIVERY` to `queue` (default), `steer` or `interrupt`. Set `SWITCHBOARD_SENDER_PRIORITY=1` to let senders choose the delivery mode per message.

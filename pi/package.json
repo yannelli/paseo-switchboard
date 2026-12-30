@@ -1,6 +1,6 @@
 {
   "name": "pi-switchboard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Send and receive Switchboard messages from Pi and Pi Rust.",
   "type": "module",
   "private": true,
