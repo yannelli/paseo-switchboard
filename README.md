@@ -22,6 +22,8 @@ Run **`/switchboard`** to change hubs or disconnect. Disconnect removes the save
 
 The extension saves the token in `~/.pi/agent/ext/switchboard/connection.json` with owner-only permissions on Unix. A custom `PI_CODING_AGENT_DIR` moves the file with the profile. For unattended use, set both `SWITCHBOARD_URL` and `SWITCHBOARD_TOKEN` before launch to override the saved connection.
 
+Inside a Paseo agent the extension stays off. Paseo's Switchboard plugin provides the tools there.
+
 If you previously copied `switchboard.ts` into Pi’s extensions directory, remove that copy before installing the package.
 
 ## Message delivery
