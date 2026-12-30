@@ -1,2 +1,2 @@
 // Paseo does not bundle imports outside server/ and shared/.
-export const version = "0.7.1";
+export const version = "0.8.0";
