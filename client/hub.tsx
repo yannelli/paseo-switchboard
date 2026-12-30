@@ -134,6 +134,17 @@ function Overview({ hub, self, busy, manage, open, audit }: {
         <Ink muted>{hub.Strict ? "Approve new devices here. Choose projects and routes individually." :
           "Devices connect immediately. Project exceptions and device blocks still apply."}</Ink>
       </Card>
+      {hub.MessageDisclaimer !== undefined && <Card title="Message disclaimer" icon="MessageSquare">
+        <Row>
+          <Button label="Off" icon={!hub.MessageDisclaimer ? "Check" : undefined} selected={!hub.MessageDisclaimer} disabled={busy}
+            onPress={() => hub.MessageDisclaimer && manage({ action: "message-disclaimer", value: "off" })} />
+          <Button label="On" icon={hub.MessageDisclaimer ? "Check" : undefined} selected={hub.MessageDisclaimer} disabled={busy}
+            onPress={() => !hub.MessageDisclaimer && manage({ action: "message-disclaimer", value: "on" })} />
+        </Row>
+        <Ink muted>Warn agents about untrusted content at startup and on each new message.</Ink>
+      </Card>}
+    </Split>
+    <Split>
       <Card title="Hub activity" icon="Activity">
         <Ink muted>{hub.Pending} queued · {hub.Delivered} delivered · {hub.Expiring} expiring soon</Ink>
         <Row>
@@ -143,15 +154,15 @@ function Overview({ hub, self, busy, manage, open, audit }: {
             onPress={() => manage({ action: hub.Locked ? "unlock" : "lock" })} />
         </Row>
       </Card>
+      {hub.Master !== undefined && <Card title="Master passkey" icon="KeyRound">
+        <Ink muted>{hub.Master ? "Use your synced passkey on another device or browser." : "Use one passkey to sign in across browsers."}</Ink>
+        {!hub.Master ? <Button label="Get setup code" disabled={busy || hub.Locked} onPress={() => manage({ action: "master-code" })} /> :
+          !remove ? <Button label="Remove passkey" danger disabled={busy} onPress={() => confirm(true)} /> : <>
+            <Ink danger>This revokes browsers paired with this passkey.</Ink>
+            <Row><Button label="Cancel" onPress={() => confirm(false)} />
+              <Button label="Revoke access" danger disabled={busy} onPress={() => { confirm(false); manage({ action: "master-remove" }); }} /></Row>
+          </>}
+      </Card>}
     </Split>
-    {hub.Master !== undefined && <Split><Card title="Master passkey" icon="KeyRound">
-      <Ink muted>{hub.Master ? "Use your synced passkey on another device or browser." : "Use one passkey to sign in across browsers."}</Ink>
-      {!hub.Master ? <Button label="Get setup code" disabled={busy || hub.Locked} onPress={() => manage({ action: "master-code" })} /> :
-        !remove ? <Button label="Remove passkey" danger disabled={busy} onPress={() => confirm(true)} /> : <>
-          <Ink danger>This revokes browsers paired with this passkey.</Ink>
-          <Row><Button label="Cancel" onPress={() => confirm(false)} />
-            <Button label="Revoke access" danger disabled={busy} onPress={() => { confirm(false); manage({ action: "master-remove" }); }} /></Row>
-        </>}
-    </Card></Split>}
   </>;
 }

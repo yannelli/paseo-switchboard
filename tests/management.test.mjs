@@ -98,6 +98,15 @@ test("management is scoped to this pairing and cannot pass arbitrary commands", 
   }
 });
 
+test("the hub disclaimer accepts only explicit on and off commands", () => {
+  const valid = command => manageRpc.input.safeParse({ host: "desk", revision: 1, command }).success;
+  const action = "message-disclaimer";
+  assert.ok(valid({ action, value: "on" }));
+  assert.ok(valid({ action, value: "off" }));
+  assert.ok(!valid({ action, value: false }));
+  assert.ok(!valid({ action, value: "on", id: "desk" }));
+});
+
 test("token names and browser grants have closed management inputs", () => {
   const valid = command => manageRpc.input.safeParse({host:"desk",revision:1,command}).success;
   assert.ok(valid({action:"agent-token",value:"review-1"}));

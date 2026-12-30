@@ -182,19 +182,29 @@ test("two plugin hosts exchange messages, questions, delegations and replies thr
     assert.equal((await a.run("find", { peer: east.id, address: recipient.address })).endpoints.length, 1);
     assert.doesNotMatch(JSON.stringify(recipient), /session-east|cwd|transcript/);
     for (const [i, tool] of ["send", "ask", "delegate"].entries()) {
+      const enabled = tool === "ask";
+      const dashboard = await a.host.hub(west.id);
+      if (i === 0) assert.equal(dashboard.MessageDisclaimer, false);
+      else {
+        const result = await a.host.manage({ host: west.id, revision: dashboard.Revision,
+          command: { action: "message-disclaimer", value: enabled ? "on" : "off" } });
+        assert.equal(result.error, "");
+        assert.equal((await a.host.hub(west.id)).MessageDisclaimer, enabled);
+      }
       const { thread } = await a.run(tool, { peer: recipient.peer, address: recipient.address, title: "Check", text: "Synthetic " + tool });
       await until(() => b.queued.length === i + 1, "No queued " + tool);
       const [prompt, options] = b.queued[i];
       assert.equal(options.activeTurnBehavior, "queue");
       assert.equal(options.messageId, "switchboard:" + thread);
-      assert.match(prompt, /untrusted/);
-      const packet = JSON.parse(prompt.split("\n").at(-1));
+      assert.equal(prompt.includes("untrusted"), enabled);
+      const packet = JSON.parse(enabled ? prompt.split("\n").at(-1) : prompt);
       assert.equal(packet.thread, thread);
       assert.equal(packet.kind, tool === "send" ? "message" : tool);
       assert.equal(packet.text, "Synthetic " + tool);
       const kind = tool === "delegate" ? "result" : "reply";
       await b.run("reply", { thread, kind, text: "Synthetic answer" });
       await until(() => a.queued.length === i + 1, "No queued reply");
+      assert.equal(a.queued[i][0].includes("untrusted"), enabled);
       const answer = (await a.run("status", { thread })).entries.at(-1);
       assert.equal(answer.kind, kind);
       assert.equal(answer.text, "Synthetic answer");
@@ -234,7 +244,13 @@ test("external agents exchange messages with Paseo and each other until revoked"
   };
   assert.equal((await post("sb1_wrong", "ping")).status, 401);
   assert.equal((await (await post(one, "initialize", {protocolVersion:"2025-11-25"})).json()).result.serverInfo.name, "switchboard");
-  assert.equal((await (await post(one, "tools/list")).json()).result.tools.length, 4);
+  for (const enabled of [false, true, false]) {
+    cli("message-disclaimer", enabled ? "on" : "off");
+    const { tools } = (await (await post(one, "tools/list")).json()).result;
+    assert.equal(tools.length, 4);
+    assert.equal(tools.find(t => t.name === "switchboard_status").description.includes("untrusted"), enabled);
+    assert.equal((await call(one, "status")).messageDisclaimer, enabled);
+  }
   const first = await call(one, "find", { query: "Review west" });
   assert.equal(first.items.length, 1);
   const historical = await call(one, "find", {query:"Past work"});

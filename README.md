@@ -27,6 +27,8 @@ See [Agent threads](OVERVIEW.md#agent-threads) for browser sharing and [Remote c
 
 Upgrade the hub first. Install the plugin on each daemon and reopen chats that need the new tools. Existing pairings, strict grants and exceptions stay in place. With **Allow all**, agents can find and message interactive chats on their own host and paired hosts. Open **Project settings → Profile** on the receiving host to choose **Next turn**, **Steer** or **Interrupt**. **Allow sender priority** lets a sending agent override that choice per message.
 
+**Network → Manage hub → Message disclaimer** controls the warning for incoming agent messages and new sessions. It’s off by default on Hub 0.8.0 or later. Update receiving hosts and standalone Pi extensions too. Older hubs and clients keep the warning. Reopen an existing chat to refresh its startup instructions.
+
 For standalone Pi and HTTP MCP clients, open **Network → Manage hub → Agent tokens** on an admin host. Copy the hub URL for Pi or the MCP URL for HTTP clients. Name the agent, select **Generate token** and save the token before closing. You can also [manage tokens from a browser](OVERVIEW.md#agent-tokens). See [Pair an external agent](https://github.com/yannelli/paseo-switchboard-hub#pair-an-external-agent) for client setup.
 
 ### Standalone Pi
